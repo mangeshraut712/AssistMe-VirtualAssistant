@@ -33,6 +33,20 @@ describe('renderGrokipediaMarkdown', () => {
         expect(heading.getAttribute('onclick')).toBeNull();
         expect(heading.textContent).toContain('Hello');
     });
+    it('renders "* " bullets as list items, not italics', () => {
+        const host = render(renderGrokipediaMarkdown('## Facts\n\n* Alpha\n* Beta'));
+        const items = [...host.querySelectorAll('li')].map(li => li.textContent.trim());
+
+        expect(items).toEqual(['Alpha', 'Beta']);
+        expect(host.querySelector('em')).toBeNull();
+    });
+
+    it('still italicises a *word* inside a bullet', () => {
+        const host = render(renderGrokipediaMarkdown('* one *two*\n* three'));
+
+        expect(host.querySelectorAll('li')).toHaveLength(2);
+        expect(host.querySelector('li em').textContent).toBe('two');
+    });
 });
 
 describe('isSafeHttpUrl', () => {
