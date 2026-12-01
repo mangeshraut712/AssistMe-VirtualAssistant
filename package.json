@@ -100,16 +100,16 @@
   },
   "overrides": {
     "eslint": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "@eslint/config-array": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "@eslint/eslintrc": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "eslint-plugin-react": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "qs": "6.16.1"
   },
