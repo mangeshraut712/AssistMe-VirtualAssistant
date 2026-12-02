@@ -235,8 +235,10 @@ Translation:"""
         if has_ascii and has_indic:
             return "code_mix"
 
-        # Check for Devanagari script (Hindi, Marathi, Sanskrit)
-        if any("\u0900" <= char <= "\u097f" for char in text):
+        # Check for Devanagari script (Hindi, Marathi, Sanskrit). The danda and double danda
+        # (U+0964/U+0965) sit in this block but end sentences in Bengali, Odia and other
+        # scripts too, so they do not count as Devanagari on their own.
+        if any("\u0900" <= char <= "\u097f" and char not in "\u0964\u0965" for char in text):
             return "hi"
 
         # Check for Tamil script
@@ -286,7 +288,7 @@ Translation:"""
                 "how are you": "आप कैसे हैं",
                 "thank you": "धन्यवाद",
                 "good morning": "सुप्रभात",
-                "good evening": "सुश्रीय",
+                "good evening": "शुभ संध्या",
                 "good night": "शुभ रात्रि",
                 "please": "कृपया",
                 "sorry": "माफ़ कीजिए",
@@ -318,7 +320,7 @@ Translation:"""
                 "आप कैसे हैं": "how are you",
                 "धन्यवाद": "thank you",
                 "सुप्रभात": "good morning",
-                "सुश्रीय": "good evening",
+                "शुभ संध्या": "good evening",
                 "शुभ रात्रि": "good night",
                 "कृपया": "please",
                 "माफ़ कीजिए": "sorry",
