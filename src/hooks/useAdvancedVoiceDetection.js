@@ -225,13 +225,13 @@ export const useAdvancedVoiceDetection = ({
         };
 
         recognition.onend = () => {
+            // A late onend from a recognizer that was replaced by a newer session must not
+            // touch the newer session: no listening reset, no early submit, no timer clear.
+            if (recognitionRef.current !== recognition) return;
+
             setIsListening(false);
-            // Keep the mic for a pending no-speech restart, and never let a late
-            // onend from a replaced recognizer stop a newer session's stream.
-            if (
-                restartPendingRef.current !== recognition &&
-                recognitionRef.current === recognition
-            ) {
+            // Keep the mic for a pending no-speech restart
+            if (restartPendingRef.current !== recognition) {
                 releaseMicrophone();
             }
 

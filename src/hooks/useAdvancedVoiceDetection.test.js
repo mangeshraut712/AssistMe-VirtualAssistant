@@ -227,6 +227,37 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
         expect(secondTrack.stop).not.toHaveBeenCalled();
     });
 
+    it('keeps the replacement session listening when a replaced recognizer ends late', async () => {
+        const { track, instances } = installBrowserMocks();
+        navigator.mediaDevices.getUserMedia.mockResolvedValue({ getTracks: () => [track] });
+        const onFinalTranscript = vi.fn();
+        const { result } = renderHook(() => useAdvancedVoiceDetection({ onFinalTranscript }));
+
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[0].onstart();
+        });
+        act(() => {
+            instances[0].onend();
+        });
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[1].onstart();
+        });
+        expect(result.current.isListening).toBe(true);
+
+        act(() => {
+            instances[0].onend();
+        });
+
+        expect(result.current.isListening).toBe(true);
+        expect(onFinalTranscript).not.toHaveBeenCalled();
+    });
+
     it('does not let a pending restart block the replacement session cleanup', async () => {
         vi.useFakeTimers();
         try {
