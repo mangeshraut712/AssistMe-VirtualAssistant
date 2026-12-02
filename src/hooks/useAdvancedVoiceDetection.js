@@ -315,11 +315,18 @@ export const useAdvancedVoiceDetection = ({
     // ─────────────────────────────────────────────────────────────────────────
     // CLEANUP
     // ─────────────────────────────────────────────────────────────────────────
+    // Run stop() only when the component unmounts. Depending on [stop] re-ran the previous
+    // cleanup (with a stale isListening) every time listening started, which stopped the
+    // microphone and flipped isListening back to false right after recognition began.
+    const stopRef = useRef(stop);
+    useEffect(() => {
+        stopRef.current = stop;
+    }, [stop]);
     useEffect(() => {
         return () => {
-            stop();
+            stopRef.current();
         };
-    }, [stop]);
+    }, []);
 
     // ─────────────────────────────────────────────────────────────────────────
     // RETURN

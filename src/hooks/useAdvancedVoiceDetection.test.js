@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAdvancedVoiceDetection } from './useAdvancedVoiceDetection';
 
 vi.mock('@/config/voice-detection.config', async () => {
@@ -51,5 +51,78 @@ describe('useAdvancedVoiceDetection auto-mute', () => {
         rerender({ isSpeaking: true });
 
         expect(result.current.isMuted).toBe(true);
+    });
+});
+
+describe('useAdvancedVoiceDetection microphone lifecycle', () => {
+    const installBrowserMocks = () => {
+        const track = { stop: vi.fn() };
+        const stream = { getTracks: () => [track] };
+        const instances = [];
+
+        class FakeRecognition {
+            constructor() {
+                this.start = vi.fn();
+                this.stop = vi.fn();
+                instances.push(this);
+            }
+        }
+        class FakeAudioContext {
+            createAnalyser() {
+                return { fftSize: 0, getFloatTimeDomainData: vi.fn() };
+            }
+            createMediaStreamSource() {
+                return { connect: vi.fn() };
+            }
+            close() {
+                return Promise.resolve();
+            }
+        }
+
+        vi.stubGlobal('SpeechRecognition', FakeRecognition);
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        vi.stubGlobal('requestAnimationFrame', () => 0);
+        vi.stubGlobal('cancelAnimationFrame', () => {});
+        Object.defineProperty(navigator, 'mediaDevices', {
+            value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+            configurable: true,
+        });
+        return { track, instances };
+    };
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        delete navigator.mediaDevices;
+    });
+
+    it('keeps the microphone and listening state when recognition starts', async () => {
+        const { track, instances } = installBrowserMocks();
+        const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[0].onstart();
+        });
+
+        expect(result.current.isListening).toBe(true);
+        expect(track.stop).not.toHaveBeenCalled();
+    });
+
+    it('releases the microphone when the component unmounts', async () => {
+        const { track, instances } = installBrowserMocks();
+        const { result, unmount } = renderHook(() => useAdvancedVoiceDetection({}));
+
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[0].onstart();
+        });
+        unmount();
+
+        expect(track.stop).toHaveBeenCalledTimes(1);
+        expect(instances[0].stop).toHaveBeenCalledTimes(1);
     });
 });
