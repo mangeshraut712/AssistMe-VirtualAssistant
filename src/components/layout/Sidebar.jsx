@@ -162,23 +162,23 @@ const ChatItem = ({
         <motion.div
             variants={staggerItem}
             className={cn(
-                'group relative w-full text-left px-3 py-3 rounded-xl border transition-all',
+                'group relative w-full text-left rounded-xl border transition-all',
                 isActive
                     ? 'border-primary/30 bg-primary/5 shadow-xs'
                     : 'border-transparent bg-card/50 hover:border-border hover:bg-foreground/5'
             )}
             whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.99 }}
             layout
         >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 pr-3">
                 {/* The open control is its own button: a role="button" row would hide the
                     rename and delete buttons nested inside it from assistive technology */}
-                <button
+                <motion.button
                     type="button"
                     aria-label={`Open ${chat.title || 'Untitled Chat'}`}
                     onClick={() => onSelect(chat.id)}
-                    className="flex flex-1 min-w-0 items-center gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    whileTap={{ scale: 0.99 }}
+                    className="flex flex-1 min-w-0 items-center gap-3 px-3 py-3 text-left cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                 >
                     {/* Icon */}
                     <div
@@ -203,7 +203,7 @@ const ChatItem = ({
                                 : `Chat #${index + 1}`}
                         </p>
                     </div>
-                </button>
+                </motion.button>
 
                 {/* Actions - visible on hover */}
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
