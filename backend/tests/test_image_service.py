@@ -1,4 +1,5 @@
 """Unit test contracts for ImageService helper routines."""
+# pylint: disable=protected-access
 
 from app.services.image_service import ImageService, parse_image_size
 from tests.support import expect
@@ -76,3 +77,30 @@ def test_placeholder_image_fallback():
     url = service._placeholder_image("a neon synthwave city at night")
     expect(url.startswith("https://placehold.co/1024x1024/"), "valid placehold.co prefix")
     expect("neon+synthwave" in url, "spaces converted to plus signs")
+
+
+def test_extract_url_drops_trailing_sentence_punctuation():
+    """A period or comma after a URL in prose is not part of the URL."""
+    service = ImageService()
+    image = service._extract_url_from_text("Here is your image: https://cdn.x.com/a.png.")
+    expect(image == "https://cdn.x.com/a.png", "period after the URL is not part of it")
+    other = service._extract_url_from_text("see https://cdn.x.com/img?id=7, thanks")
+    expect(other == "https://cdn.x.com/img?id=7", "comma after a non-image URL is not part of it")
+
+
+def test_aspect_ratio_rejects_non_positive_edges():
+    """A zero or negative edge has no aspect ratio."""
+    service = ImageService()
+    zero_width = service._aspect_ratio_from_size("0x1024")
+    negative_width = service._aspect_ratio_from_size("-1024x1024")
+    expect(zero_width is None, "zero width has no aspect ratio")
+    expect(negative_width is None, "negative width has no aspect ratio")
+
+
+def test_placeholder_image_encodes_the_prompt():
+    """Reserved URL characters in the prompt are percent-encoded."""
+    service = ImageService()
+    url = service._placeholder_image("cats & dogs #1 100%")
+    text = url.split("?text=")[1]
+    expect("&" not in text and "#" not in text, f"reserved characters are encoded: {text}")
+    expect(text == "cats+%26+dogs+%231+100%25", f"got {text}")
