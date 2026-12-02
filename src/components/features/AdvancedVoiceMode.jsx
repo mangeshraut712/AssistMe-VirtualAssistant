@@ -240,8 +240,14 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                         sampleRate: 48000, // Higher sample rate for better quality
                     },
                 });
+                if (streamRef.current && streamRef.current !== stream) {
+                    streamRef.current.getTracks().forEach(track => track.stop());
+                }
                 streamRef.current = stream;
 
+                if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+                    audioContextRef.current.close().catch(() => {});
+                }
                 const audioContext = new (window.AudioContext || window.webkitAudioContext)();
                 const analyser = audioContext.createAnalyser();
                 const source = audioContext.createMediaStreamSource(stream);

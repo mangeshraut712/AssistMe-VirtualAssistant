@@ -60,6 +60,46 @@ describe('AdvancedVoiceMode', () => {
         expect(screen.getByText('No speech detected. Please try again.')).toBeTruthy();
     });
 
+    it('stops the open microphone before listening again after a speech error', async () => {
+        const firstTrack = { stop: vi.fn() };
+        const secondTrack = { stop: vi.fn() };
+        const streams = [{ getTracks: () => [firstTrack] }, { getTracks: () => [secondTrack] }];
+        let call = 0;
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: {
+                getUserMedia: vi.fn(async () => streams[call++]),
+            },
+        });
+
+        const recognition = installSpeechRecognition();
+        render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+
+        try {
+            clickOrb();
+            await act(async () => {
+                await new Promise(resolve => {
+                    setTimeout(resolve, 0);
+                });
+            });
+
+            act(() => {
+                recognition.emitError('no-speech');
+            });
+            clickOrb();
+            await act(async () => {
+                await new Promise(resolve => {
+                    setTimeout(resolve, 0);
+                });
+            });
+
+            expect(firstTrack.stop).toHaveBeenCalled();
+            expect(secondTrack.stop).not.toHaveBeenCalled();
+        } finally {
+            delete navigator.mediaDevices;
+        }
+    });
+
     it('stays unmounted while closed and opens on an empty session', () => {
         const onClose = vi.fn();
         const { rerender } = render(<AdvancedVoiceMode isOpen={false} onClose={onClose} />);
