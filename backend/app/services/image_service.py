@@ -5,6 +5,7 @@ import logging
 import os
 import httpx
 import re
+from urllib.parse import quote_plus
 import random
 from urllib.parse import quote
 
@@ -261,7 +262,7 @@ class ImageService:
         try:
             width_text, height_text = size.lower().split("x")
             width, height = int(width_text), int(height_text)
-            if height == 0:
+            if width <= 0 or height <= 0:
                 return None
             # Reduce ratio to simplest form
             from math import gcd
@@ -325,7 +326,8 @@ class ImageService:
 
     def _extract_url_from_text(self, text: str) -> Optional[str]:
         """Find the first plausible image URL in freeform text."""
-        matches = re.findall(r'(https?://[^\s)]+)', text or "")
+        # Drop sentence punctuation that trails a URL in prose ("see https://x/a.png.")
+        matches = [m.rstrip(".,;:!?'\"*") for m in re.findall(r'(https?://[^\s)]+)', text or "")]
         for url in matches:
             if any(url.lower().endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".webp"]):
                 return url
@@ -334,7 +336,7 @@ class ImageService:
     def _placeholder_image(self, prompt: str) -> str:
         """Return a placeholder image URL."""
         # Use a better placeholder service
-        safe_prompt = prompt[:50].replace(" ", "+")
+        safe_prompt = quote_plus(prompt[:50])
         return f"https://placehold.co/1024x1024/4A90E2/FFF?text={safe_prompt}"
 
 

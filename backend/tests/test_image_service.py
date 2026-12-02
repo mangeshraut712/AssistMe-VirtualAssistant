@@ -76,3 +76,29 @@ def test_placeholder_image_fallback():
     url = service._placeholder_image("a neon synthwave city at night")
     expect(url.startswith("https://placehold.co/1024x1024/"), "valid placehold.co prefix")
     expect("neon+synthwave" in url, "spaces converted to plus signs")
+
+
+def test_extract_url_drops_trailing_sentence_punctuation():
+    service = ImageService()
+    expect(
+        service._extract_url_from_text("Here is your image: https://cdn.x.com/a.png.") == "https://cdn.x.com/a.png",
+        "period after the URL is not part of it",
+    )
+    expect(
+        service._extract_url_from_text("see https://cdn.x.com/img?id=7, thanks") == "https://cdn.x.com/img?id=7",
+        "comma after a non-image URL is not part of it",
+    )
+
+
+def test_aspect_ratio_rejects_non_positive_edges():
+    service = ImageService()
+    expect(service._aspect_ratio_from_size("0x1024") is None, "zero width has no aspect ratio")
+    expect(service._aspect_ratio_from_size("-1024x1024") is None, "negative width has no aspect ratio")
+
+
+def test_placeholder_image_encodes_the_prompt():
+    service = ImageService()
+    url = service._placeholder_image("cats & dogs #1 100%")
+    text = url.split("?text=")[1]
+    expect("&" not in text and "#" not in text, f"reserved characters are encoded: {text}")
+    expect(text == "cats+%26+dogs+%231+100%25", f"got {text}")
