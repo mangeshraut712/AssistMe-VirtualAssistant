@@ -103,8 +103,8 @@ export async function copyToClipboard(text) {
         textArea.focus();
         textArea.select();
         try {
-            document.execCommand('copy');
-            return true;
+            // execCommand reports failure through its return value rather than by throwing
+            return document.execCommand('copy') === true;
         } finally {
             document.body.removeChild(textArea);
         }
