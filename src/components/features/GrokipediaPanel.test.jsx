@@ -1,10 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GrokipediaPanel from './GrokipediaPanel';
 
 describe('GrokipediaPanel', () => {
     beforeEach(() => {
         localStorage.clear();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it('shows saved searches loaded during the initial render', () => {
@@ -27,5 +32,21 @@ describe('GrokipediaPanel', () => {
         expect(screen.getByPlaceholderText('Search anything...')).toBeTruthy();
         fireEvent.focus(screen.getByPlaceholderText('Search anything...'));
         expect(screen.queryByText('Recent Searches')).toBeNull();
+    });
+
+    it('still runs the search when localStorage writes are blocked', async () => {
+        const fetchMock = vi.fn(() => Promise.reject(new Error('offline')));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('denied', 'SecurityError');
+        });
+        render(<GrokipediaPanel isOpen onClose={vi.fn()} />);
+
+        const input = screen.getByPlaceholderText('Search anything...');
+        fireEvent.change(input, { target: { value: 'Mars' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     });
 });

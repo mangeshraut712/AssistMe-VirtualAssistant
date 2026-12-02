@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderGrokipediaMarkdown } from './grokipediaMarkdown';
+import { renderGrokipediaMarkdown, tocHeadingId } from './grokipediaMarkdown';
 import { isSafeHttpUrl, joinApiUrl } from './urls';
 
 function render(html) {
@@ -55,4 +55,15 @@ describe('joinApiUrl', () => {
             'https://api.example.com/api/chat'
         );
     });
+});
+
+describe('tocHeadingId', () => {
+    it.each(['Awards & Recognition', "Mars' Moons", 'What is AI?', 'Plain heading'])(
+        'matches the id of the rendered heading for "%s"',
+        title => {
+            const host = render(renderGrokipediaMarkdown(`## ${title}\n\ntext`));
+
+            expect(host.querySelector('h2')?.id).toBe(tocHeadingId(title));
+        }
+    );
 });
