@@ -226,4 +226,43 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
         expect(instances).toHaveLength(2);
         expect(secondTrack.stop).not.toHaveBeenCalled();
     });
+
+    it('does not let a pending restart block the replacement session cleanup', async () => {
+        vi.useFakeTimers();
+        try {
+            const { track, instances } = installBrowserMocks();
+            const secondTrack = { stop: vi.fn() };
+            navigator.mediaDevices.getUserMedia
+                .mockResolvedValueOnce({ getTracks: () => [track] })
+                .mockResolvedValueOnce({ getTracks: () => [secondTrack] });
+            const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+
+            await act(async () => {
+                await result.current.start();
+            });
+            act(() => {
+                instances[0].onstart();
+            });
+            act(() => {
+                instances[0].onerror({ error: 'no-speech' });
+                instances[0].onend();
+            });
+            await act(async () => {
+                await result.current.start();
+            });
+            act(() => {
+                instances[1].onstart();
+            });
+            act(() => {
+                instances[1].onend();
+            });
+            act(() => {
+                vi.advanceTimersByTime(500);
+            });
+
+            expect(secondTrack.stop).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

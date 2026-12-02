@@ -75,7 +75,7 @@ export const useAdvancedVoiceDetection = ({
     const pauseTimerRef = useRef(null);
     const transcriptRef = useRef('');
     const streamRef = useRef(null);
-    const restartPendingRef = useRef(false);
+    const restartPendingRef = useRef(null);
     const audioCtxRef = useRef(null);
     const analyserRef = useRef(null);
     const animationFrameRef = useRef(null);
@@ -228,7 +228,10 @@ export const useAdvancedVoiceDetection = ({
             setIsListening(false);
             // Keep the mic for a pending no-speech restart, and never let a late
             // onend from a replaced recognizer stop a newer session's stream.
-            if (!restartPendingRef.current && recognitionRef.current === recognition) {
+            if (
+                restartPendingRef.current !== recognition &&
+                recognitionRef.current === recognition
+            ) {
                 releaseMicrophone();
             }
 
@@ -252,9 +255,11 @@ export const useAdvancedVoiceDetection = ({
 
             // Auto-restart on no-speech
             if (event.error === 'no-speech' && VOICE_CONFIG.recovery.autoRestart) {
-                restartPendingRef.current = true;
+                restartPendingRef.current = recognition;
                 setTimeout(() => {
-                    restartPendingRef.current = false;
+                    if (restartPendingRef.current === recognition) {
+                        restartPendingRef.current = null;
+                    }
                     if (!isMuted && recognitionRef.current === recognition) {
                         try {
                             recognitionRef.current.start();
