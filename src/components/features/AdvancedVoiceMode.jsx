@@ -188,6 +188,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     const recognitionRef = useRef(null);
     const audioContextRef = useRef(null);
     const analyserRef = useRef(null);
+    const levelFrameRef = useRef(null);
     const streamRef = useRef(null);
     const silenceTimerRef = useRef(null);
     const isProcessingRef = useRef(false);
@@ -240,6 +241,10 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                         sampleRate: 48000, // Higher sample rate for better quality
                     },
                 });
+                if (levelFrameRef.current !== null) {
+                    cancelAnimationFrame(levelFrameRef.current);
+                    levelFrameRef.current = null;
+                }
                 if (streamRef.current && streamRef.current !== stream) {
                     streamRef.current.getTracks().forEach(track => track.stop());
                 }
@@ -259,6 +264,12 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                 const dataArray = new Uint8Array(analyser.frequencyBinCount);
                 const updateLevel = () => {
+                    if (
+                        audioContextRef.current !== audioContext ||
+                        audioContext.state === 'closed'
+                    ) {
+                        return;
+                    }
                     if (status !== 'listening' && status !== 'speaking') {
                         setAudioLevel(0);
                         return;
@@ -266,7 +277,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     analyser.getByteFrequencyData(dataArray);
                     const average = dataArray.reduce((p, c) => p + c, 0) / dataArray.length;
                     setAudioLevel(average / 255);
-                    requestAnimationFrame(updateLevel);
+                    levelFrameRef.current = requestAnimationFrame(updateLevel);
                 };
                 updateLevel();
             } catch (err) {
@@ -349,6 +360,10 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     }, [status]);
 
     const stopListening = useCallback(() => {
+        if (levelFrameRef.current !== null) {
+            cancelAnimationFrame(levelFrameRef.current);
+            levelFrameRef.current = null;
+        }
         if (recognitionRef.current) {
             recognitionRef.current.stop();
             recognitionRef.current = null;
