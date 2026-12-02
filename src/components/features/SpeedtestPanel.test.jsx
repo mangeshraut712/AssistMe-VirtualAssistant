@@ -187,4 +187,21 @@ describe('SpeedtestPanel test run', () => {
         expect(localStorage.getItem('speedtest_v8')).toBeNull();
         expect(screen.getByText('START')).toBeTruthy();
     });
+
+    it('does not reopen showing a live run after the panel was closed mid-run', async () => {
+        installRun({ holdDownload: true });
+        const view = render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        expect(screen.getByText('STOP')).toBeTruthy();
+
+        view.rerender(<SpeedtestPanel isOpen={false} onClose={vi.fn()} />);
+        release();
+        await flush();
+        view.rerender(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+
+        expect(screen.getByText('START')).toBeTruthy();
+        expect(screen.queryByText('STOP')).toBeNull();
+    });
 });

@@ -415,6 +415,10 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         }
         return () => {
             stopRef.current = true;
+            // A cancelled run returns early without touching the UI, so a panel that was
+            // closed mid-run would otherwise reopen still showing STOP and a live progress
+            setStatus('idle');
+            setProgress(0);
             // Interval id is assigned after this effect starts; read it at cleanup time.
             // eslint-disable-next-line react-hooks/exhaustive-deps
             const timer = timerRef.current;
