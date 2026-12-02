@@ -10,7 +10,23 @@ export function createApiClient({ baseUrl = '' } = {}) {
     const parseErrorMessage = payload => {
         if (!payload) return 'Request failed';
         if (typeof payload === 'string') return payload;
-        if (payload.detail) return String(payload.detail);
+        if (Array.isArray(payload.detail)) {
+            // FastAPI validation errors (422): [{ loc, msg, type }, ...]
+            const messages = payload.detail
+                .map(item =>
+                    typeof item === 'string'
+                        ? item
+                        : item?.msg || item?.message || JSON.stringify(item)
+                )
+                .filter(Boolean);
+            if (messages.length > 0) return messages.join('; ');
+        } else if (payload.detail && typeof payload.detail === 'object') {
+            return String(
+                payload.detail.message || payload.detail.msg || JSON.stringify(payload.detail)
+            );
+        } else if (payload.detail) {
+            return String(payload.detail);
+        }
         if (payload.error) {
             return typeof payload.error === 'string'
                 ? payload.error
