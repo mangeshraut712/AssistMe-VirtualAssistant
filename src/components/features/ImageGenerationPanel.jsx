@@ -394,6 +394,8 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                     note: img.note,
                 }));
                 setGallery(prev => [...newImages, ...prev]);
+                // Only a finished generation clears the box; a failed one keeps the text to retry
+                setPrompt('');
 
                 // Show success message for Premium
                 const firstImg = data.data[0];
@@ -407,7 +409,6 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
             setError(e.message);
         } finally {
             setIsGenerating(false);
-            setPrompt('');
         }
     };
 
