@@ -378,6 +378,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     // Refs
     const timerRef = useRef(null);
     const stopRef = useRef(false);
+    const runRef = useRef(0);
 
     // --- Initialization ---
     useEffect(() => {
@@ -432,7 +433,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         setTimeout(() => {
             const down = data.down;
             const ping = data.ping;
-            const jitter = metrics.jitter;
+            const jitter = data.jitter;
 
             let insight = '';
             let recommendation = '';
@@ -488,6 +489,9 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         setStatus('pinging');
         setProgress(0);
         stopRef.current = false;
+        // A Stop followed by a new Start must not let the old run resume
+        const runId = ++runRef.current;
+        const cancelled = () => stopRef.current || runId !== runRef.current;
         setDownloadChart(new Array(40).fill({ val: 0 }));
         setUploadChart(new Array(40).fill({ val: 0 }));
         setLatencyData({ unloaded: [], download: [], upload: [] });
@@ -508,8 +512,9 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
         // 1. Real Latency Test (RTT to Backend)
         const pings = [];
+        let jitterVal = 0;
         for (let i = 0; i < 20; i++) {
-            if (stopRef.current) break;
+            if (cancelled()) break;
             const start = performance.now();
             try {
                 await fetch(`${baseUrl}/api/speedtest/ping`, { cache: 'no-store' });
@@ -517,7 +522,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                 const rtt = end - start;
                 pings.push(rtt);
 
-                const jitterVal =
+                jitterVal =
                     pings.length > 1
                         ? Math.round(
                               pings.reduce(
@@ -542,6 +547,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             setProgress(Math.round((i / 20) * 15));
             await new Promise(r => setTimeout(r, 60));
         }
+        if (cancelled()) return;
         setLatencyData(prev => ({ ...prev, unloaded: pings }));
 
         // 2. Real Download Test (Streaming 25MB)
@@ -561,7 +567,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
             while (true) {
                 const { done, value } = await reader.read();
-                if (done || stopRef.current) break;
+                if (done || cancelled()) break;
 
                 downloadedBytes += value.length;
                 const now = performance.now();
@@ -593,6 +599,8 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         } catch (e) {
             console.error('Download test failed', e);
         }
+        const dlEndTime = performance.now();
+        if (cancelled()) return;
         setLatencyData(prev => ({ ...prev, download: dlPings }));
 
         // 3. Real Upload Test (10MB Payload)
@@ -600,9 +608,13 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         const ulPings = [];
         const uploadSize = 10485760; // 10MB
         const randomData = new Uint8Array(uploadSize);
-        window.crypto.getRandomValues(randomData);
+        // getRandomValues() rejects views over 65536 bytes, so fill the payload in chunks
+        for (let offset = 0; offset < uploadSize; offset += 65536) {
+            window.crypto.getRandomValues(randomData.subarray(offset, offset + 65536));
+        }
         const uploadBlob = new Blob([randomData], { type: 'application/octet-stream' });
 
+        let uploadMbps = 0;
         const ulStartTime = performance.now();
         try {
             await new Promise((resolve, reject) => {
@@ -610,10 +622,11 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                 xhr.open('POST', `${baseUrl}/api/speedtest/upload`);
 
                 xhr.upload.onprogress = e => {
-                    if (e.lengthComputable && !stopRef.current) {
+                    if (e.lengthComputable && !cancelled()) {
                         const now = performance.now();
                         const elapsed = (now - ulStartTime) / 1000;
                         const avgMbps = (e.loaded * 8) / (elapsed * 1000000);
+                        uploadMbps = avgMbps;
 
                         setMetrics(m => ({
                             ...m,
@@ -642,7 +655,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
                 // Add abort listener
                 const checkStop = setInterval(() => {
-                    if (stopRef.current) {
+                    if (cancelled()) {
                         xhr.abort();
                         clearInterval(checkStop);
                     }
@@ -653,6 +666,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         } catch (e) {
             console.error('Upload test failed', e);
         }
+        if (cancelled()) return;
         setLatencyData(prev => ({ ...prev, upload: ulPings }));
 
         // 4. Finalize
@@ -662,10 +676,11 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         // Final Calculations
         const finalDown =
             downloadedBytes > 0
-                ? (downloadedBytes * 8) / (((performance.now() - dlStartTime) / 1000) * 1000000)
+                ? (downloadedBytes * 8) / (((dlEndTime - dlStartTime) / 1000) * 1000000)
                 : 0;
-        const finalUp = metrics.up; // Upload uses XHR progress which is accurate
-        const finalPing = metrics.ping;
+        // Measured values come from this run, not from the render that started it
+        const finalUp = uploadMbps;
+        const finalPing = pings.length > 0 ? pings.reduce((a, b) => a + b, 0) / pings.length : 0;
 
         const avgUnloaded = pings.length > 0 ? pings.reduce((a, b) => a + b, 0) / pings.length : 0;
         const avgLoaded =
@@ -692,7 +707,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             down: Math.round(finalDown * 10) / 10,
             up: Math.round(finalUp * 10) / 10,
             ping: Math.round(finalPing),
-            jitter: Math.round(metrics.jitter),
+            jitter: jitterVal,
             grade: grade,
         };
 
