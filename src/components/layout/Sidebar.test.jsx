@@ -20,33 +20,37 @@ const renderSidebar = (props = {}) =>
     );
 
 describe('Sidebar chat rows', () => {
-    it('opens a chat from the keyboard', () => {
+    it('opens a chat from its own button', () => {
         const onSelectChat = vi.fn();
         renderSidebar({ onSelectChat });
 
-        const row = screen.getByRole('button', { name: 'Open Groceries' });
-        fireEvent.keyDown(row, { key: 'Enter' });
-        fireEvent.keyDown(row, { key: ' ' });
+        fireEvent.click(screen.getByRole('button', { name: 'Open Groceries' }));
 
-        expect(onSelectChat).toHaveBeenCalledTimes(2);
         expect(onSelectChat).toHaveBeenCalledWith(1);
     });
 
-    it('does not open the chat when a key is pressed on its action buttons', () => {
+    it('does not nest the rename and delete buttons inside another button', () => {
+        renderSidebar();
+
+        const open = screen.getByRole('button', { name: 'Open Groceries' });
+        expect(open.querySelector('button')).toBeNull();
+        expect(open.contains(screen.getByRole('button', { name: 'Delete chat' }))).toBe(false);
+        expect(open.contains(screen.getByRole('button', { name: 'Rename chat' }))).toBe(false);
+    });
+
+    it('does not open the chat when its action buttons are used', () => {
         const onSelectChat = vi.fn();
-        renderSidebar({ onSelectChat });
+        const onDeleteChat = vi.fn();
+        renderSidebar({ onSelectChat, onDeleteChat });
 
-        fireEvent.keyDown(screen.getByRole('button', { name: 'Delete chat' }), { key: 'Enter' });
+        fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }));
 
+        expect(onDeleteChat).toHaveBeenCalledWith(1);
         expect(onSelectChat).not.toHaveBeenCalled();
     });
 
     it('names the rename and delete buttons', () => {
-        const onDeleteChat = vi.fn();
-        renderSidebar({ onDeleteChat });
-
-        fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }));
-        expect(onDeleteChat).toHaveBeenCalledWith(1);
+        renderSidebar();
 
         fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
         expect(screen.getByRole('button', { name: 'Save chat name' })).toBeTruthy();
