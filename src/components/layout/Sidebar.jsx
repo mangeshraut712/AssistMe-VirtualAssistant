@@ -138,6 +138,7 @@ const ChatItem = ({
                 />
                 <motion.button
                     onClick={onSaveEdit}
+                    aria-label="Save chat name"
                     className="p-1.5 text-green-500 hover:bg-green-500/10 rounded-lg"
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
@@ -146,6 +147,7 @@ const ChatItem = ({
                 </motion.button>
                 <motion.button
                     onClick={onCancelEdit}
+                    aria-label="Cancel renaming"
                     className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg"
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
@@ -159,7 +161,18 @@ const ChatItem = ({
     return (
         <motion.div
             variants={staggerItem}
+            role="button"
+            tabIndex={0}
+            aria-label={`Open ${chat.title || 'Untitled Chat'}`}
             onClick={() => onSelect(chat.id)}
+            onKeyDown={e => {
+                // Keys pressed on the rename/delete buttons inside the row are theirs
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelect(chat.id);
+                }
+            }}
             className={cn(
                 'group relative w-full text-left px-3 py-3 rounded-xl border transition-all cursor-pointer',
                 isActive
@@ -192,12 +205,13 @@ const ChatItem = ({
                 </div>
 
                 {/* Actions - visible on hover */}
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <motion.button
                         onClick={e => {
                             e.stopPropagation();
                             onStartEdit(chat);
                         }}
+                        aria-label="Rename chat"
                         className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
@@ -209,6 +223,7 @@ const ChatItem = ({
                             e.stopPropagation();
                             onDelete(chat.id);
                         }}
+                        aria-label="Delete chat"
                         className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
