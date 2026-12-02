@@ -97,7 +97,7 @@ class TextNormalizer:
         # 7. Remove markdown
         text = re.sub(r'\*{1,2}([^*]+)\*{1,2}', r'\1', text)  # Bold/italic
         text = re.sub(r'`([^`]+)`', r'\1', text)  # Code
-        text = re.sub(r'#{1,6}\s+', '', text)  # Headers
+        text = re.sub(r'(?<!\S)#{1,6}\s+', '', text)  # Headers (not the # in "C#")
 
         return text.strip()
 
@@ -668,6 +668,9 @@ def _speak_emails(text: str) -> str:
         end = at + 1
         while end < len(text) and (text[end].isalnum() or text[end] in "._-"):
             end += 1
+        # A sentence-ending period (or dash) is not part of the address
+        while end > at + 1 and text[end - 1] in "._-":
+            end -= 1
         token = text[start:end]
         if start < at and "." in token[at - start + 1 :]:
             spoken = token.replace("@", " at ").replace(".", " dot ")
