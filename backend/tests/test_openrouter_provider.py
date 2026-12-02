@@ -1,10 +1,13 @@
 """Provider response-contract regressions that do not make network requests."""
+# pylint: disable=protected-access,unused-argument,too-few-public-methods
 
 import anyio
+import httpx
 
 from app.providers.base import (
     BaseProvider,
     ChatCompletion,
+    FinishReason,
     StreamChunk,
 )
 from app.providers.openrouter import OpenRouterProvider
@@ -100,8 +103,6 @@ def test_openrouter_stream_fallbacks_stay_free(monkeypatch):
 
 def test_stream_ignores_a_trailing_usage_chunk_with_empty_choices(monkeypatch):
     """A final `choices: []` usage chunk must not turn a finished answer into an error."""
-    import httpx
-
     lines = [
         'data: {"choices": [{"delta": {"content": "hi"}}]}',
         'data: {"choices": [], "usage": {"total_tokens": 3}}',
@@ -109,13 +110,18 @@ def test_stream_ignores_a_trailing_usage_chunk_with_empty_choices(monkeypatch):
     ]
 
     class FakeResponse:
+        """Streaming 200 response that replays the SSE lines."""
+
         status_code = 200
 
         async def aiter_lines(self):
+            """Yield the prepared SSE lines."""
             for line in lines:
                 yield line
 
     class FakeStream:
+        """Async context manager returned by FakeClient.stream."""
+
         async def __aenter__(self):
             return FakeResponse()
 
@@ -123,6 +129,8 @@ def test_stream_ignores_a_trailing_usage_chunk_with_empty_choices(monkeypatch):
             return False
 
     class FakeClient:
+        """httpx.AsyncClient stand-in that only supports stream()."""
+
         async def __aenter__(self):
             return self
 
@@ -130,6 +138,7 @@ def test_stream_ignores_a_trailing_usage_chunk_with_empty_choices(monkeypatch):
             return False
 
         def stream(self, *args, **kwargs):
+            """Return the canned stream."""
             return FakeStream()
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
@@ -143,12 +152,11 @@ def test_stream_ignores_a_trailing_usage_chunk_with_empty_choices(monkeypatch):
 
 
 def test_stream_error_is_not_followed_by_a_stop_chunk(monkeypatch):
-    from app.providers.base import FinishReason
-
+    """An error from the fallback stream ends the stream with ERROR, not ERROR then STOP."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     provider = OpenRouterProvider()
 
-    async def failing(url, payload, models):
+    async def failing(_url, _payload, _models):
         yield {"error": "all models failed"}
 
     monkeypatch.setattr(provider, "_stream_with_fallback", failing)
