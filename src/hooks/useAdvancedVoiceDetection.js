@@ -141,6 +141,16 @@ export const useAdvancedVoiceDetection = ({
         setIsSpeechDetected(false);
     }, []);
 
+    // Stop every microphone track and the level meter. Used when recognition ends on its own
+    // (pause timer, browser end), before a new start, and by stop().
+    const releaseMicrophone = useCallback(() => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        stopAudioMonitoring();
+    }, [stopAudioMonitoring]);
+
     // ─────────────────────────────────────────────────────────────────────────
     // SPEECH RECOGNITION
     // ─────────────────────────────────────────────────────────────────────────
@@ -215,6 +225,7 @@ export const useAdvancedVoiceDetection = ({
 
         recognition.onend = () => {
             setIsListening(false);
+            releaseMicrophone();
 
             const finalText = transcriptRef.current.trim();
             if (finalText.length > 2) {
@@ -247,7 +258,15 @@ export const useAdvancedVoiceDetection = ({
         };
 
         return recognition;
-    }, [language, isMuted, onError, onFinalTranscript, onInterimTranscript, confidence]);
+    }, [
+        language,
+        isMuted,
+        onError,
+        onFinalTranscript,
+        onInterimTranscript,
+        confidence,
+        releaseMicrophone,
+    ]);
 
     // ─────────────────────────────────────────────────────────────────────────
     // CONTROL FUNCTIONS
@@ -260,6 +279,8 @@ export const useAdvancedVoiceDetection = ({
             const stream = await navigator.mediaDevices.getUserMedia({
                 audio: VOICE_CONFIG.audio.constraints,
             });
+            // Never leave an earlier stream, AudioContext or meter loop running
+            releaseMicrophone();
             streamRef.current = stream;
 
             // Start audio monitoring for visualization
@@ -275,7 +296,7 @@ export const useAdvancedVoiceDetection = ({
             console.error('Failed to start voice detection:', e);
             onError?.('Microphone access denied.');
         }
-    }, [isListening, isMuted, initRecognition, startAudioMonitoring, onError]);
+    }, [isListening, isMuted, initRecognition, startAudioMonitoring, releaseMicrophone, onError]);
 
     const stop = useCallback(() => {
         if (recognitionRef.current && isListening) {
@@ -289,14 +310,9 @@ export const useAdvancedVoiceDetection = ({
             pauseTimerRef.current = null;
         }
 
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-
-        stopAudioMonitoring();
+        releaseMicrophone();
         setIsListening(false);
-    }, [isListening, stopAudioMonitoring]);
+    }, [isListening, releaseMicrophone]);
 
     const toggleMute = useCallback(() => {
         setIsMuted(prev => !prev);

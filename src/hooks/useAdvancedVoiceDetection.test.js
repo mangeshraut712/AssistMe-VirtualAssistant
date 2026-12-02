@@ -125,4 +125,46 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
         expect(track.stop).toHaveBeenCalledTimes(1);
         expect(instances[0].stop).toHaveBeenCalledTimes(1);
     });
+    it('releases the microphone when recognition ends on its own', async () => {
+        const { track, instances } = installBrowserMocks();
+        const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[0].onstart();
+        });
+        act(() => {
+            instances[0].onend();
+        });
+
+        expect(result.current.isListening).toBe(false);
+        expect(track.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the previous stream when listening is started again', async () => {
+        const { track, instances } = installBrowserMocks();
+        const secondTrack = { stop: vi.fn() };
+        navigator.mediaDevices.getUserMedia
+            .mockResolvedValueOnce({ getTracks: () => [track] })
+            .mockResolvedValueOnce({ getTracks: () => [secondTrack] });
+        const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[0].onstart();
+        });
+        act(() => {
+            instances[0].onend();
+        });
+        await act(async () => {
+            await result.current.start();
+        });
+
+        expect(track.stop).toHaveBeenCalledTimes(1);
+        expect(secondTrack.stop).not.toHaveBeenCalled();
+    });
 });
