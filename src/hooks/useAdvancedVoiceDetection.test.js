@@ -125,6 +125,7 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
         expect(track.stop).toHaveBeenCalledTimes(1);
         expect(instances[0].stop).toHaveBeenCalledTimes(1);
     });
+
     it('releases the microphone when recognition ends on its own', async () => {
         const { track, instances } = installBrowserMocks();
         const { result } = renderHook(() => useAdvancedVoiceDetection({}));
@@ -165,6 +166,64 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
         });
 
         expect(track.stop).toHaveBeenCalledTimes(1);
+        expect(secondTrack.stop).not.toHaveBeenCalled();
+    });
+
+    it('keeps the microphone through a no-speech auto-restart', async () => {
+        vi.useFakeTimers();
+        try {
+            const { track, instances } = installBrowserMocks();
+            const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+
+            await act(async () => {
+                await result.current.start();
+            });
+            act(() => {
+                instances[0].onstart();
+            });
+            act(() => {
+                instances[0].onerror({ error: 'no-speech' });
+                instances[0].onend();
+            });
+            act(() => {
+                vi.advanceTimersByTime(500);
+            });
+
+            expect(instances[0].start).toHaveBeenCalledTimes(2);
+            expect(track.stop).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('ignores a late onend from a replaced recognizer', async () => {
+        const { track, instances } = installBrowserMocks();
+        const secondTrack = { stop: vi.fn() };
+        navigator.mediaDevices.getUserMedia
+            .mockResolvedValueOnce({ getTracks: () => [track] })
+            .mockResolvedValueOnce({ getTracks: () => [secondTrack] });
+        const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[0].onstart();
+        });
+        act(() => {
+            instances[0].onend();
+        });
+        await act(async () => {
+            await result.current.start();
+        });
+        act(() => {
+            instances[1].onstart();
+        });
+        act(() => {
+            instances[0].onend();
+        });
+
+        expect(instances).toHaveLength(2);
         expect(secondTrack.stop).not.toHaveBeenCalled();
     });
 });
