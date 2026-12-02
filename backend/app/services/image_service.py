@@ -3,11 +3,10 @@
 from typing import Any, Optional
 import logging
 import os
+from urllib.parse import quote, quote_plus
 import httpx
 import re
-from urllib.parse import quote_plus
 import random
-from urllib.parse import quote
 
 logger = logging.getLogger(__name__)
 
