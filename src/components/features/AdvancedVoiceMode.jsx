@@ -326,7 +326,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             } else if (event.error !== 'aborted') {
                 setErrorMessage(`Error: ${event.error}`);
             }
-            if (event.error !== 'no-speech' && event.error !== 'aborted') {
+            if (event.error !== 'aborted') {
                 setStatus('error');
             }
         };

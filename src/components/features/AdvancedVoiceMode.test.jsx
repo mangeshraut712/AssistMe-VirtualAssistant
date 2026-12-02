@@ -1,8 +1,65 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import AdvancedVoiceMode from './AdvancedVoiceMode';
 
+function installSpeechRecognition() {
+    const instances = [];
+
+    class SpeechRecognition {
+        constructor() {
+            instances.push(this);
+        }
+
+        start() {
+            this.onstart?.();
+        }
+
+        stop() {
+            this.onend?.();
+        }
+    }
+
+    window.SpeechRecognition = SpeechRecognition;
+    window.webkitSpeechRecognition = SpeechRecognition;
+
+    return {
+        emitError(error) {
+            const recognition = instances.at(-1);
+            recognition.onerror?.({ error });
+            recognition.onend?.();
+        },
+    };
+}
+
+function uninstallSpeechRecognition() {
+    delete window.SpeechRecognition;
+    delete window.webkitSpeechRecognition;
+}
+
+function clickOrb() {
+    const orb = screen
+        .getAllByRole('button')
+        .find(button => !button.getAttribute('aria-label') && button.textContent.trim() === '');
+    fireEvent.click(orb);
+}
+
 describe('AdvancedVoiceMode', () => {
+    afterEach(() => {
+        uninstallSpeechRecognition();
+    });
+
+    it('shows a speech recognition error to the user', () => {
+        const recognition = installSpeechRecognition();
+        render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+
+        clickOrb();
+        act(() => {
+            recognition.emitError('no-speech');
+        });
+
+        expect(screen.getByText('No speech detected. Please try again.')).toBeTruthy();
+    });
+
     it('stays unmounted while closed and opens on an empty session', () => {
         const onClose = vi.fn();
         const { rerender } = render(<AdvancedVoiceMode isOpen={false} onClose={onClose} />);
