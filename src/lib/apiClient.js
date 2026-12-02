@@ -21,7 +21,9 @@ export function createApiClient({ baseUrl = '' } = {}) {
                 .filter(Boolean);
             if (messages.length > 0) return messages.join('; ');
         } else if (payload.detail && typeof payload.detail === 'object') {
-            return String(payload.detail.message || payload.detail.msg || JSON.stringify(payload.detail));
+            return String(
+                payload.detail.message || payload.detail.msg || JSON.stringify(payload.detail)
+            );
         } else if (payload.detail) {
             return String(payload.detail);
         }
