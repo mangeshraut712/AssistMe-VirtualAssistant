@@ -96,3 +96,66 @@ def test_openrouter_stream_fallbacks_stay_free(monkeypatch):
         f"stream fallbacks must be free models only, got {captured['models']}",
     )
     expect(captured["payload"]["model"] == "openrouter/free", "an omitted model should start with the free default")
+
+
+def test_stream_ignores_a_trailing_usage_chunk_with_empty_choices(monkeypatch):
+    """A final `choices: []` usage chunk must not turn a finished answer into an error."""
+    import httpx
+
+    lines = [
+        'data: {"choices": [{"delta": {"content": "hi"}}]}',
+        'data: {"choices": [], "usage": {"total_tokens": 3}}',
+        "data: [DONE]",
+    ]
+
+    class FakeResponse:
+        status_code = 200
+
+        async def aiter_lines(self):
+            for line in lines:
+                yield line
+
+    class FakeStream:
+        async def __aenter__(self):
+            return FakeResponse()
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def stream(self, *args, **kwargs):
+            return FakeStream()
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: FakeClient())
+    provider = OpenRouterProvider()
+
+    async def scenario():
+        return [c async for c in provider._stream_response("http://x", {"model": "m"})]
+
+    expect(anyio.run(scenario) == [{"content": "hi"}], "usage-only chunk is skipped")
+
+
+def test_stream_error_is_not_followed_by_a_stop_chunk(monkeypatch):
+    from app.providers.base import FinishReason
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    provider = OpenRouterProvider()
+
+    async def failing(url, payload, models):
+        yield {"error": "all models failed"}
+
+    monkeypatch.setattr(provider, "_stream_with_fallback", failing)
+
+    async def scenario():
+        stream = await provider.chat_completion_stream([{"role": "user", "content": "hi"}])
+        return [c.finish_reason async for c in stream]
+
+    reasons = anyio.run(scenario)
+    expect(reasons == [FinishReason.ERROR], f"got {reasons}")
