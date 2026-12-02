@@ -97,6 +97,7 @@ def test_fallback_results():
 
 @pytest.mark.anyio
 async def test_reference_numbers_follow_source_numbers_when_a_result_has_no_url(monkeypatch):
+    """A result without a URL must not shift the numbers of the references after it."""
     service = WebSearchService()
     captured = {}
 
