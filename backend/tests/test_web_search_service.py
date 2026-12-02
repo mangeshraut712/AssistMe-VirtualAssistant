@@ -93,3 +93,36 @@ def test_fallback_results():
     assert len(fb) == 1
     assert fb[0]["title"] == "AI Knowledge Base"
     assert "Artificial Intelligence" in fb[0]["content"]
+
+
+@pytest.mark.anyio
+async def test_reference_numbers_follow_source_numbers_when_a_result_has_no_url(monkeypatch):
+    service = WebSearchService()
+    captured = {}
+
+    class MockProvider:
+        async def chat_completion_stream(self, **kwargs):
+            captured["messages"] = kwargs["messages"]
+
+            async def gen():
+                yield {"delta": "ok"}
+
+            return gen()
+
+    import app.providers
+
+    monkeypatch.setattr(app.providers, "get_provider", lambda: MockProvider())
+
+    context: list[SearchResult] = [
+        {"title": "AI Summary", "url": "", "content": "summary", "score": 1.0},
+        {"title": "A", "url": "https://a.example", "content": "a", "score": 0.9},
+        {"title": "B", "url": "https://b.example", "content": "b", "score": 0.8},
+    ]
+    async for _ in service.stream_answer("topic", context_results=context):
+        pass
+
+    prompt = captured["messages"][1]["content"]
+    assert "[Source 2] A" in prompt
+    assert "2. https://a.example" in prompt
+    assert "3. https://b.example" in prompt
+    assert "1. https://a.example" not in prompt
