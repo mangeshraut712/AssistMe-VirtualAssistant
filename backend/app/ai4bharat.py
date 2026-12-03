@@ -229,16 +229,20 @@ Translation:"""
         if not text:
             return "en"
 
+        # Danda and double danda end sentences across scripts. Exclude them
+        # from both Indic code-mix detection and the Hindi script check.
+        danda = "\u0964\u0965"
+
         # Mix of ASCII + Indic scripts → treat as code-mix
         has_ascii = any("a" <= c.lower() <= "z" for c in text)
-        has_indic = any("\u0900" <= char <= "\u0d7f" for char in text)
+        has_indic = any(
+            "\u0900" <= char <= "\u0d7f" and char not in danda for char in text
+        )
         if has_ascii and has_indic:
             return "code_mix"
 
-        # Check for Devanagari script (Hindi, Marathi, Sanskrit). The danda and double danda
-        # (U+0964/U+0965) sit in this block but end sentences in Bengali, Odia and other
-        # scripts too, so they do not count as Devanagari on their own.
-        if any("\u0900" <= char <= "\u097f" and char not in "\u0964\u0965" for char in text):
+        # Check for Devanagari script (Hindi, Marathi, Sanskrit).
+        if any("\u0900" <= char <= "\u097f" and char not in danda for char in text):
             return "hi"
 
         # Check for Tamil script
