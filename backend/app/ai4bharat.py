@@ -229,14 +229,20 @@ Translation:"""
         if not text:
             return "en"
 
+        # Danda and double danda end sentences across scripts. Exclude them
+        # from both Indic code-mix detection and the Hindi script check.
+        danda = "\u0964\u0965"
+
         # Mix of ASCII + Indic scripts → treat as code-mix
         has_ascii = any("a" <= c.lower() <= "z" for c in text)
-        has_indic = any("\u0900" <= char <= "\u0d7f" for char in text)
+        has_indic = any(
+            "\u0900" <= char <= "\u0d7f" and char not in danda for char in text
+        )
         if has_ascii and has_indic:
             return "code_mix"
 
-        # Check for Devanagari script (Hindi, Marathi, Sanskrit)
-        if any("\u0900" <= char <= "\u097f" for char in text):
+        # Check for Devanagari script (Hindi, Marathi, Sanskrit).
+        if any("\u0900" <= char <= "\u097f" and char not in danda for char in text):
             return "hi"
 
         # Check for Tamil script
@@ -286,7 +292,7 @@ Translation:"""
                 "how are you": "आप कैसे हैं",
                 "thank you": "धन्यवाद",
                 "good morning": "सुप्रभात",
-                "good evening": "सुश्रीय",
+                "good evening": "शुभ संध्या",
                 "good night": "शुभ रात्रि",
                 "please": "कृपया",
                 "sorry": "माफ़ कीजिए",
@@ -318,7 +324,7 @@ Translation:"""
                 "आप कैसे हैं": "how are you",
                 "धन्यवाद": "thank you",
                 "सुप्रभात": "good morning",
-                "सुश्रीय": "good evening",
+                "शुभ संध्या": "good evening",
                 "शुभ रात्रि": "good night",
                 "कृपया": "please",
                 "माफ़ कीजिए": "sorry",
