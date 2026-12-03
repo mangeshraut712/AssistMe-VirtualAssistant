@@ -72,10 +72,12 @@ export const useAdvancedVoiceDetection = ({
     // REFS
     // ─────────────────────────────────────────────────────────────────────────
     const recognitionRef = useRef(null);
+    const stoppedRecognitionRef = useRef(null);
     const pauseTimerRef = useRef(null);
     const transcriptRef = useRef('');
     const streamRef = useRef(null);
     const restartPendingRef = useRef(null);
+    const restartTimerRef = useRef(null);
     const audioCtxRef = useRef(null);
     const analyserRef = useRef(null);
     const animationFrameRef = useRef(null);
@@ -254,19 +256,28 @@ export const useAdvancedVoiceDetection = ({
             }
 
             // Auto-restart on no-speech
-            if (event.error === 'no-speech' && VOICE_CONFIG.recovery.autoRestart) {
+            if (
+                event.error === 'no-speech' &&
+                VOICE_CONFIG.recovery.autoRestart &&
+                recognitionRef.current === recognition &&
+                stoppedRecognitionRef.current !== recognition &&
+                restartPendingRef.current !== recognition
+            ) {
+                clearTimeout(restartTimerRef.current);
                 restartPendingRef.current = recognition;
-                setTimeout(() => {
-                    if (restartPendingRef.current === recognition) {
-                        restartPendingRef.current = null;
-                    }
-                    if (!isMuted && recognitionRef.current === recognition) {
+                restartTimerRef.current = setTimeout(() => {
+                    if (restartPendingRef.current !== recognition) return;
+                    restartTimerRef.current = null;
+                    restartPendingRef.current = null;
+                    if (recognitionRef.current !== recognition) return;
+
+                    if (!isMuted) {
                         try {
-                            recognitionRef.current.start();
-                        } catch (e) {}
-                    } else if (recognitionRef.current === recognition) {
-                        releaseMicrophone();
+                            recognition.start();
+                            return;
+                        } catch {}
                     }
+                    releaseMicrophone();
                 }, VOICE_CONFIG.recovery.autoRestartDelay);
             }
         };
@@ -303,6 +314,7 @@ export const useAdvancedVoiceDetection = ({
             // Initialize and start recognition
             const recognition = initRecognition();
             if (recognition) {
+                stoppedRecognitionRef.current = null;
                 recognitionRef.current = recognition;
                 recognition.start();
             }
@@ -313,6 +325,11 @@ export const useAdvancedVoiceDetection = ({
     }, [isListening, isMuted, initRecognition, startAudioMonitoring, releaseMicrophone, onError]);
 
     const stop = useCallback(() => {
+        stoppedRecognitionRef.current = recognitionRef.current;
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+        restartPendingRef.current = null;
+
         if (recognitionRef.current && isListening) {
             try {
                 recognitionRef.current.stop();

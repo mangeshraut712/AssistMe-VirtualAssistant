@@ -59,6 +59,8 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
         const track = { stop: vi.fn() };
         const stream = { getTracks: () => [track] };
         const instances = [];
+        const close = vi.fn().mockResolvedValue(undefined);
+        const cancelFrame = vi.fn();
 
         class FakeRecognition {
             constructor() {
@@ -75,19 +77,19 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
                 return { connect: vi.fn() };
             }
             close() {
-                return Promise.resolve();
+                return close();
             }
         }
 
         vi.stubGlobal('SpeechRecognition', FakeRecognition);
         vi.stubGlobal('AudioContext', FakeAudioContext);
         vi.stubGlobal('requestAnimationFrame', () => 0);
-        vi.stubGlobal('cancelAnimationFrame', () => {});
+        vi.stubGlobal('cancelAnimationFrame', cancelFrame);
         Object.defineProperty(navigator, 'mediaDevices', {
             value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
             configurable: true,
         });
-        return { track, instances };
+        return { track, instances, close, cancelFrame };
     };
 
     afterEach(() => {
@@ -191,6 +193,89 @@ describe('useAdvancedVoiceDetection microphone lifecycle', () => {
 
             expect(instances[0].start).toHaveBeenCalledTimes(2);
             expect(track.stop).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
+        ['Stop', 'queued'],
+        ['unmount', 'queued'],
+        ['Stop', 'late'],
+        ['unmount', 'late'],
+    ])('blocks a restart after %s with a %s no-speech error', async (action, timing) => {
+        vi.useFakeTimers();
+        try {
+            const { track, instances } = installBrowserMocks();
+            const { result, unmount } = renderHook(() => useAdvancedVoiceDetection({}));
+            await act(async () => {
+                await result.current.start();
+            });
+            const [recognition] = instances;
+            const noSpeech = () => recognition.onerror({ error: 'no-speech' });
+            act(() => {
+                recognition.onstart();
+                if (timing === 'queued') noSpeech();
+                recognition.onend();
+            });
+
+            if (action === 'unmount') {
+                unmount();
+            } else {
+                act(() => result.current.stop());
+            }
+            act(() => {
+                if (timing === 'late') noSpeech();
+                vi.advanceTimersByTime(500);
+            });
+
+            expect(recognition.start).toHaveBeenCalledTimes(1);
+            expect(track.stop).toHaveBeenCalledTimes(1);
+
+            if (action === 'Stop' && timing === 'late') {
+                await act(async () => {
+                    await result.current.start();
+                });
+                const replacement = instances[1];
+                act(() => {
+                    replacement.onstart();
+                    replacement.onerror({ error: 'no-speech' });
+                    replacement.onend();
+                    vi.advanceTimersByTime(500);
+                });
+                expect(replacement.start).toHaveBeenCalledTimes(2);
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('releases audio resources if the queued restart throws', async () => {
+        vi.useFakeTimers();
+        try {
+            const { track, instances, close, cancelFrame } = installBrowserMocks();
+            vi.stubGlobal('requestAnimationFrame', () => 1);
+            const { result } = renderHook(() => useAdvancedVoiceDetection({}));
+            await act(async () => {
+                await result.current.start();
+            });
+            const [recognition] = instances;
+            recognition.start.mockImplementationOnce(() => {
+                throw new Error('restart failed');
+            });
+            act(() => {
+                recognition.onstart();
+                recognition.onerror({ error: 'no-speech' });
+                recognition.onend();
+            });
+            expect(track.stop).not.toHaveBeenCalled();
+            act(() => vi.advanceTimersByTime(500));
+
+            expect(recognition.start).toHaveBeenCalledTimes(2);
+            expect(result.current.isListening).toBe(false);
+            expect(track.stop).toHaveBeenCalledTimes(1);
+            expect(close).toHaveBeenCalledTimes(1);
+            expect(cancelFrame).toHaveBeenCalledWith(1);
         } finally {
             vi.useRealTimers();
         }
