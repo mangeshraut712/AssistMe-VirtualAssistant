@@ -89,7 +89,7 @@ RULES:
 /**
  * Clean response text by removing internal thought markers and AI meta-commentary
  */
-const cleanResponseText = text => {
+export const cleanResponseText = text => {
     if (!text) return '';
 
     const lowerText = text.toLowerCase();
@@ -134,7 +134,9 @@ const cleanResponseText = text => {
     ];
 
     // If ANY thinking keyword exists, the whole text is thinking
-    const isThinking = thinkingKeywords.some(k => lowerText.includes(k));
+    // "let me know ..." is an ordinary closing line, not the model narrating its thinking
+    const thinkingText = lowerText.replace(/\blet me know\b/g, '');
+    const isThinking = thinkingKeywords.some(k => thinkingText.includes(k));
 
     if (isThinking) {
         // Try to extract the QUOTED actual response
