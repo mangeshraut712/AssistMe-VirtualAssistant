@@ -262,7 +262,9 @@ class OpenRouterProvider(BaseProvider):
 
                         try:
                             chunk = json.loads(data)
-                            delta = chunk.get("choices", [{}])[0].get("delta", {})
+                            # OpenAI-style streams end with a usage chunk whose "choices" is []
+                            choices = chunk.get("choices") or [{}]
+                            delta = (choices[0] or {}).get("delta") or {}
                             content = delta.get("content")
                             if content:
                                 yield {"content": content}
@@ -508,7 +510,8 @@ class OpenRouterProvider(BaseProvider):
                             model=selected_model,
                             finish_reason=FinishReason.ERROR
                         )
-                        break
+                        # An error is the last word; do not follow it with a STOP chunk
+                        return
 
             # Final chunk
             yield StreamChunk(
