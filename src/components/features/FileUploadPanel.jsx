@@ -17,7 +17,8 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
     }, [initialFiles]);
 
     const handleFileSelect = event => {
-        const selectedFiles = Array.from(event.target.files);
+        const selectedFiles = Array.from(event.currentTarget.files);
+        event.currentTarget.value = '';
         setFiles(prev => [...prev, ...selectedFiles]);
     };
 
