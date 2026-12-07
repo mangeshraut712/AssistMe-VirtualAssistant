@@ -19,6 +19,7 @@ const AdvancedVoiceMode = lazy(() => import('./components/features/AdvancedVoice
 const FileUploadPanel = lazy(() => import('./components/features/FileUploadPanel'));
 const ImageGenerationPanel = lazy(() => import('./components/features/ImageGenerationPanel'));
 const SpeedtestPanel = lazy(() => import('./components/features/SpeedtestPanel'));
+const LocalJsonPanel = lazy(() => import('./components/features/LocalJsonPanel'));
 
 const MODELS = [
     // Default / Featured
@@ -493,6 +494,14 @@ function App() {
                                         onClose={() => navigate('/')}
                                         backendUrl={settings.backendUrl}
                                     />
+                                </Suspense>
+                            }
+                        />
+                        <Route
+                            path="/tools/json"
+                            element={
+                                <Suspense fallback={<LoadingOverlay />}>
+                                    <LocalJsonPanel />
                                 </Suspense>
                             }
                         />

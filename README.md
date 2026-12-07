@@ -69,6 +69,10 @@ A professional-grade network diagnostic tool.
 - **Granular Metrics:** Measures Jitter, Bufferbloat, and Packet Loss alongside speed.
 - **Real-time Graphs:** Visualization of TCP stream stability.
 
+### JSON formatter
+
+Open **JSON formatter** from the sidebar to validate, format, or minify JSON without an API key or backend. Input stays in the browser tab and is not saved. Formatting preserves large integers, duplicate keys, and string escapes.
+
 ### 🇮🇳 **Native Multilingual Support**
 First-class support for Indian languages.
 - **22+ Languages:** Hindi, Marathi, Tamil, Telugu, Gujarati, and more.
