@@ -9,7 +9,7 @@
  * - Glass morphism effects
  */
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Search,
@@ -114,6 +114,21 @@ const ChatItem = ({
     setEditTitle,
     index,
 }) => {
+    const renameButtonRef = useRef(null);
+    const restoreRenameFocus = useRef(false);
+
+    useLayoutEffect(() => {
+        if (!isEditing && restoreRenameFocus.current) {
+            restoreRenameFocus.current = false;
+            renameButtonRef.current?.focus();
+        }
+    }, [isEditing]);
+
+    const finishEditing = action => {
+        restoreRenameFocus.current = true;
+        action();
+    };
+
     if (isEditing) {
         return (
             <motion.div
@@ -131,13 +146,13 @@ const ChatItem = ({
                     autoFocus
                     autoComplete="off"
                     onKeyDown={e => {
-                        if (e.key === 'Enter') onSaveEdit();
-                        if (e.key === 'Escape') onCancelEdit();
+                        if (e.key === 'Enter') finishEditing(onSaveEdit);
+                        if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}
                     onClick={e => e.stopPropagation()}
                 />
                 <motion.button
-                    onClick={onSaveEdit}
+                    onClick={() => finishEditing(onSaveEdit)}
                     aria-label="Save chat name"
                     className="p-1.5 text-green-500 hover:bg-green-500/10 rounded-lg"
                     whileHover={{ scale: 1.1 }}
@@ -146,7 +161,7 @@ const ChatItem = ({
                     <Check className="h-4 w-4" />
                 </motion.button>
                 <motion.button
-                    onClick={onCancelEdit}
+                    onClick={() => finishEditing(onCancelEdit)}
                     aria-label="Cancel renaming"
                     className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg"
                     whileHover={{ scale: 1.1 }}
@@ -212,6 +227,7 @@ const ChatItem = ({
                             e.stopPropagation();
                             onStartEdit(chat);
                         }}
+                        ref={renameButtonRef}
                         aria-label="Rename chat"
                         className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
                         whileHover={{ scale: 1.1 }}
@@ -261,12 +277,23 @@ const Sidebar = ({
     const [searchTerm, setSearchTerm] = useState('');
     const [editingChatId, setEditingChatId] = useState(null);
     const [editTitle, setEditTitle] = useState('');
+    const searchInputRef = useRef(null);
+    const savedChatId = useRef(null);
 
     const filteredConversations = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
         if (!term) return conversations;
         return conversations.filter(chat => (chat.title || '').toLowerCase().includes(term));
     }, [searchTerm, conversations]);
+
+    useLayoutEffect(() => {
+        if (editingChatId !== null || savedChatId.current === null) return;
+        const chatId = savedChatId.current;
+        savedChatId.current = null;
+        if (!filteredConversations.some(chat => chat.id === chatId)) {
+            searchInputRef.current?.focus();
+        }
+    }, [editingChatId, filteredConversations]);
 
     const startEditing = chat => {
         setEditingChatId(chat.id);
@@ -275,6 +302,7 @@ const Sidebar = ({
 
     const saveEdit = () => {
         if (editingChatId && editTitle.trim()) {
+            savedChatId.current = editingChatId;
             onRenameChat(editingChatId, editTitle.trim());
         }
         setEditingChatId(null);
@@ -377,6 +405,7 @@ const Sidebar = ({
                             <div className="relative">
                                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                                 <input
+                                    ref={searchInputRef}
                                     id="chat-search"
                                     name="chat-search"
                                     type="search"

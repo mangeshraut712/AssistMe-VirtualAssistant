@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Sidebar from './Sidebar';
@@ -55,5 +56,62 @@ describe('Sidebar chat rows', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
         expect(screen.getByRole('button', { name: 'Save chat name' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Cancel renaming' })).toBeTruthy();
+    });
+});
+
+describe('Sidebar chat rename focus', () => {
+    it('returns focus to search when saving removes the row from the filtered list', () => {
+        function StatefulSidebar() {
+            const [conversations, setConversations] = useState([
+                { id: 1, title: 'Groceries', messageCount: 3 },
+            ]);
+            return (
+                <Sidebar
+                    show
+                    conversations={conversations}
+                    onRenameChat={(id, title) =>
+                        setConversations(previous =>
+                            previous.map(chat => (chat.id === id ? { ...chat, title } : chat))
+                        )
+                    }
+                />
+            );
+        }
+
+        render(<StatefulSidebar />);
+        const search = screen.getByRole('searchbox', { name: 'Search chats' });
+        fireEvent.change(search, { target: { value: 'groceries' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const title = document.getElementById('chat-rename-1');
+        expect(document.activeElement).toBe(title);
+        fireEvent.change(title, { target: { value: 'Pantry' } });
+        fireEvent.keyDown(title, { key: 'Enter' });
+
+        expect(screen.queryByRole('button', { name: 'Rename chat' })).toBeNull();
+        expect(document.activeElement).toBe(search);
+        fireEvent.change(search, { target: { value: '' } });
+        expect(screen.getByRole('button', { name: 'Open Pantry' })).toBeTruthy();
+    });
+
+    it.each([
+        ['Escape', false],
+        ['Enter', true],
+    ])('returns focus to Rename after %s in the title field', (key, shouldSave) => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+
+        const rename = screen.getByRole('button', { name: 'Rename chat' });
+        rename.focus();
+        expect(document.activeElement).toBe(rename);
+        fireEvent.click(rename);
+
+        const input = document.getElementById('chat-rename-1');
+        expect(document.activeElement).toBe(input);
+        fireEvent.change(input, { target: { value: 'Updated' } });
+        fireEvent.keyDown(input, { key });
+
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename chat' }));
+        if (shouldSave) expect(onRenameChat).toHaveBeenCalledWith(1, 'Updated');
+        else expect(onRenameChat).not.toHaveBeenCalled();
     });
 });
