@@ -53,6 +53,47 @@ describe('FileUploadPanel', () => {
         expect(screen.getByText('second.txt')).toBeTruthy();
     });
 
+    it('keeps the selected batch stable while processing', async () => {
+        const queued = new File(['first'], 'first.txt', { type: 'text/plain' });
+        const extra = new File(['extra'], 'extra.txt', { type: 'text/plain' });
+        const onFileProcess = vi.fn();
+        let finish;
+        const pending = new Promise(resolve => { finish = resolve; });
+        const fetchMock = vi.fn(() => pending);
+        vi.stubGlobal('fetch', fetchMock);
+        try {
+            render(<FileUploadPanel isOpen onClose={vi.fn()} onFileProcess={onFileProcess}
+                initialFiles={[queued]} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Process 1 File' }));
+            const clear = screen.getByRole('button', { name: 'Clear All' });
+            const remove = screen.getByRole('button', { name: 'Remove first.txt' });
+            const picker = screen.getByRole('button', { name: 'Upload files' });
+            fireEvent.click(clear);
+            fireEvent.click(remove);
+            fireEvent.drop(picker, { dataTransfer: { files: [extra] } });
+
+            expect(screen.queryByRole('button', { name: 'Remove first.txt' })).toBeTruthy();
+            expect(screen.queryByText('extra.txt')).toBeNull();
+            expect(clear.disabled).toBe(true);
+            expect(remove.disabled).toBe(true);
+            expect(picker.getAttribute('aria-disabled')).toBe('true');
+            expect(screen.getByRole('heading', { name: 'Selected Files (1)' })).toBeTruthy();
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(fetchMock.mock.calls[0][1].body.get('file').name).toBe('first.txt');
+
+            finish({ ok: true, json: async () => ({ description: 'First file processed' }) });
+            expect(await screen.findByText('First file processed')).toBeTruthy();
+            expect(onFileProcess).toHaveBeenCalledOnce();
+            expect(clear.disabled).toBe(false);
+            expect(remove.disabled).toBe(false);
+            expect(picker.getAttribute('aria-disabled')).toBe('false');
+            fireEvent.drop(picker, { dataTransfer: { files: [extra] } });
+            expect(screen.getByRole('heading', { name: 'Selected Files (2)' })).toBeTruthy();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('rejects a file over the upload limit before calling the server', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
