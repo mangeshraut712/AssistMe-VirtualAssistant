@@ -109,3 +109,17 @@ def test_decimal_coordinates_are_not_read_as_phone_numbers():
     for raw in phones:
         normalized = TextNormalizer.normalize_for_tts(f"Call {raw} now")
         expect("5 5 5 1 2 3 4 5 6 7" in normalized, f"phone read as digits: {raw}")
+
+
+def test_hash_inside_a_word_is_not_treated_as_a_header_marker():
+    """C# and F# keep their hash; a real '## ' header marker is still removed."""
+    normalized = TextNormalizer.normalize_for_tts("I like C# and F# a lot")
+    expect(normalized == "I like C# and F# a lot", f"got {normalized!r}")
+    header = TextNormalizer.normalize_for_tts("## Title\nbody")
+    expect(header == "Title\nbody", "real headers are still removed")
+
+
+def test_sentence_ending_period_after_an_email_is_not_spoken_as_dot():
+    """The final period stays punctuation instead of becoming the word 'dot'."""
+    normalized = TextNormalizer.normalize_for_tts("Contact bob@example.com.")
+    expect(normalized == "Contact bob at example dot com.", f"got {normalized!r}")
