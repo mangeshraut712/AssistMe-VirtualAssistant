@@ -13,6 +13,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Search,
+    Braces,
     BookOpen,
     MessageSquare,
     Mic,
@@ -317,6 +318,7 @@ const Sidebar = ({
         { icon: BookOpen, label: 'Grokipedia', path: '/grokipedia' },
         { icon: LayoutGrid, label: 'AI Studio', path: '/ai-studio' },
         { icon: Gauge, label: 'Speedtest', path: '/speedtest' },
+        { icon: Braces, label: 'JSON formatter', path: '/tools/json' },
     ];
 
     return (
