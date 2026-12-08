@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SpeedtestPanel from './SpeedtestPanel';
 
 vi.mock('recharts', () => {
@@ -82,5 +82,126 @@ describe('SpeedtestPanel', () => {
 
         expect(screen.getByText('88')).toBeTruthy();
         expect(screen.getByText('A')).toBeTruthy();
+    });
+});
+
+describe('SpeedtestPanel test run', () => {
+    let clock;
+    let release;
+
+    const installRun = ({ holdDownload = false } = {}) => {
+        clock = 0;
+        let pingCount = 0;
+        release = () => {};
+        vi.stubGlobal('performance', { now: () => clock });
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url, init) => {
+                const href = String(url);
+                if (href.includes('ipapi.co')) {
+                    return { json: async () => ({ ip: '203.0.113.10', city: 'Test City' }) };
+                }
+                if (href.includes('/api/speedtest/download')) {
+                    let sent = false;
+                    const gate = holdDownload ? new Promise(resolve => (release = resolve)) : null;
+                    return {
+                        body: {
+                            getReader: () => ({
+                                read: async () => {
+                                    if (gate) await gate;
+                                    if (sent) return { done: true };
+                                    sent = true;
+                                    clock += 2000;
+                                    return { done: false, value: new Uint8Array(26214400) };
+                                },
+                            }),
+                        },
+                    };
+                }
+                if (href.includes('/api/speedtest/ping') && init?.method !== 'HEAD') {
+                    clock += pingCount++ % 2 === 0 ? 10 : 30;
+                    return { json: async () => ({}) };
+                }
+                return { json: async () => ({}) };
+            })
+        );
+        class FakeXhr {
+            constructor() {
+                this.upload = {};
+            }
+            open() {}
+            abort() {
+                this.onabort?.();
+            }
+            send() {
+                clock += 8000;
+                this.upload.onprogress?.({
+                    lengthComputable: true,
+                    loaded: 10485760,
+                    total: 10485760,
+                });
+                this.onload?.();
+            }
+        }
+        vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    };
+
+    const flush = () => act(() => vi.advanceTimersByTimeAsync(5000));
+
+    beforeEach(() => {
+        localStorage.clear();
+        vi.useFakeTimers({
+            toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+        });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    it('saves the speeds, ping and jitter measured during the run', async () => {
+        installRun();
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+
+        const [saved] = JSON.parse(localStorage.getItem('speedtest_v8'));
+        expect(saved.down).toBeCloseTo(104.9, 1);
+        expect(saved.up).toBeCloseTo(10.5, 1);
+        expect(saved.ping).toBe(20);
+        expect(saved.jitter).toBe(20);
+    });
+
+    it('does not save a result when the run is stopped', async () => {
+        installRun({ holdDownload: true });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        fireEvent.click(screen.getByText('STOP'));
+        release();
+        await flush();
+
+        expect(localStorage.getItem('speedtest_v8')).toBeNull();
+        expect(screen.getByText('START')).toBeTruthy();
+    });
+
+    it('does not reopen showing a live run after the panel was closed mid-run', async () => {
+        installRun({ holdDownload: true });
+        const view = render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        expect(screen.getByText('STOP')).toBeTruthy();
+
+        view.rerender(<SpeedtestPanel isOpen={false} onClose={vi.fn()} />);
+        release();
+        await flush();
+        view.rerender(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+
+        expect(screen.getByText('START')).toBeTruthy();
+        expect(screen.queryByText('STOP')).toBeNull();
     });
 });
