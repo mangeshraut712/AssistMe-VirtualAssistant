@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import Sidebar from './Sidebar';
+
+const renderSidebar = (props = {}) =>
+    render(
+        <Sidebar
+            show
+            onClose={vi.fn()}
+            onNewChat={vi.fn()}
+            onNavigate={vi.fn()}
+            conversations={[{ id: 1, title: 'Groceries', messageCount: 3 }]}
+            currentChatId={1}
+            onSelectChat={vi.fn()}
+            onRenameChat={vi.fn()}
+            onDeleteChat={vi.fn()}
+            activePath="/"
+            {...props}
+        />
+    );
+
+describe('Sidebar chat rows', () => {
+    it('opens a chat from its own button', () => {
+        const onSelectChat = vi.fn();
+        renderSidebar({ onSelectChat });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Open Groceries' }));
+
+        expect(onSelectChat).toHaveBeenCalledWith(1);
+    });
+
+    it('does not nest the rename and delete buttons inside another button', () => {
+        renderSidebar();
+
+        const open = screen.getByRole('button', { name: 'Open Groceries' });
+        expect(open.querySelector('button')).toBeNull();
+        expect(open.contains(screen.getByRole('button', { name: 'Delete chat' }))).toBe(false);
+        expect(open.contains(screen.getByRole('button', { name: 'Rename chat' }))).toBe(false);
+    });
+
+    it('does not open the chat when its action buttons are used', () => {
+        const onSelectChat = vi.fn();
+        const onDeleteChat = vi.fn();
+        renderSidebar({ onSelectChat, onDeleteChat });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }));
+
+        expect(onDeleteChat).toHaveBeenCalledWith(1);
+        expect(onSelectChat).not.toHaveBeenCalled();
+    });
+
+    it('names the rename and delete buttons', () => {
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        expect(screen.getByRole('button', { name: 'Save chat name' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Cancel renaming' })).toBeTruthy();
+    });
+
+    it('exposes visible keyboard focus on the open, rename, and delete controls', () => {
+        renderSidebar();
+
+        for (const name of ['Open Groceries', 'Rename chat', 'Delete chat']) {
+            const control = screen.getByRole('button', { name });
+            control.focus();
+            expect(document.activeElement).toBe(control);
+            expect(control.className).toContain('focus-visible:ring-2');
+        }
+    });
+});
+
+describe('Sidebar chat rename focus', () => {
+    it('returns focus to search when saving removes the row from the filtered list', () => {
+        function StatefulSidebar() {
+            const [conversations, setConversations] = useState([
+                { id: 1, title: 'Groceries', messageCount: 3 },
+            ]);
+            return (
+                <Sidebar
+                    show
+                    conversations={conversations}
+                    onRenameChat={(id, title) =>
+                        setConversations(previous =>
+                            previous.map(chat => (chat.id === id ? { ...chat, title } : chat))
+                        )
+                    }
+                />
+            );
+        }
+
+        render(<StatefulSidebar />);
+        const search = screen.getByRole('searchbox', { name: 'Search chats' });
+        fireEvent.change(search, { target: { value: 'groceries' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const title = document.getElementById('chat-rename-1');
+        expect(document.activeElement).toBe(title);
+        fireEvent.change(title, { target: { value: 'Pantry' } });
+        fireEvent.keyDown(title, { key: 'Enter' });
+
+        expect(screen.queryByRole('button', { name: 'Rename chat' })).toBeNull();
+        expect(document.activeElement).toBe(search);
+        fireEvent.change(search, { target: { value: '' } });
+        expect(screen.getByRole('button', { name: 'Open Pantry' })).toBeTruthy();
+    });
+
+    it.each([
+        ['Escape', false],
+        ['Enter', true],
+    ])('returns focus to Rename after %s in the title field', (key, shouldSave) => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+
+        const rename = screen.getByRole('button', { name: 'Rename chat' });
+        rename.focus();
+        expect(document.activeElement).toBe(rename);
+        fireEvent.click(rename);
+
+        const input = document.getElementById('chat-rename-1');
+        expect(document.activeElement).toBe(input);
+        fireEvent.change(input, { target: { value: 'Updated' } });
+        fireEvent.keyDown(input, { key });
+
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename chat' }));
+        if (shouldSave) expect(onRenameChat).toHaveBeenCalledWith(1, 'Updated');
+        else expect(onRenameChat).not.toHaveBeenCalled();
+    });
+});
