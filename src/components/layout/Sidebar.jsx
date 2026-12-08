@@ -9,7 +9,7 @@
  * - Glass morphism effects
  */
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Search,
@@ -115,6 +115,21 @@ const ChatItem = ({
     setEditTitle,
     index,
 }) => {
+    const renameButtonRef = useRef(null);
+    const restoreRenameFocus = useRef(false);
+
+    useLayoutEffect(() => {
+        if (!isEditing && restoreRenameFocus.current) {
+            restoreRenameFocus.current = false;
+            renameButtonRef.current?.focus();
+        }
+    }, [isEditing]);
+
+    const finishEditing = action => {
+        restoreRenameFocus.current = true;
+        action();
+    };
+
     if (isEditing) {
         return (
             <motion.div
@@ -132,13 +147,14 @@ const ChatItem = ({
                     autoFocus
                     autoComplete="off"
                     onKeyDown={e => {
-                        if (e.key === 'Enter') onSaveEdit();
-                        if (e.key === 'Escape') onCancelEdit();
+                        if (e.key === 'Enter') finishEditing(onSaveEdit);
+                        if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}
                     onClick={e => e.stopPropagation()}
                 />
                 <motion.button
-                    onClick={onSaveEdit}
+                    onClick={() => finishEditing(onSaveEdit)}
+                    aria-label="Save chat name"
                     className="p-1.5 text-green-500 hover:bg-green-500/10 rounded-lg"
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
@@ -146,7 +162,8 @@ const ChatItem = ({
                     <Check className="h-4 w-4" />
                 </motion.button>
                 <motion.button
-                    onClick={onCancelEdit}
+                    onClick={() => finishEditing(onCancelEdit)}
+                    aria-label="Cancel renaming"
                     className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-lg"
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
@@ -160,46 +177,59 @@ const ChatItem = ({
     return (
         <motion.div
             variants={staggerItem}
-            onClick={() => onSelect(chat.id)}
             className={cn(
-                'group relative w-full text-left px-3 py-3 rounded-xl border transition-all cursor-pointer',
+                'group relative w-full text-left rounded-xl border transition-all',
                 isActive
                     ? 'border-primary/30 bg-primary/5 shadow-xs'
                     : 'border-transparent bg-card/50 hover:border-border hover:bg-foreground/5'
             )}
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.99 }}
             layout
         >
-            <div className="flex items-center gap-3">
-                {/* Icon */}
-                <div
-                    className={cn(
-                        'flex h-9 w-9 items-center justify-center rounded-xl border transition-colors',
-                        isActive
-                            ? 'border-primary/30 bg-primary/10 text-primary'
-                            : 'border-border/50 bg-background/50'
-                    )}
+            <div className="flex items-center gap-3 pr-3">
+                {/* The open control is its own button: a role="button" row would hide the
+                    rename and delete buttons nested inside it from assistive technology */}
+                <motion.button
+                    type="button"
+                    aria-label={`Open ${chat.title || 'Untitled Chat'}`}
+                    onClick={() => onSelect(chat.id)}
+                    whileTap={{ scale: 0.99 }}
+                    className="flex flex-1 min-w-0 items-center gap-3 px-3 py-3 text-left cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                 >
-                    <MessageSquare className="h-4 w-4" />
-                </div>
+                    {/* Icon */}
+                    <div
+                        className={cn(
+                            'flex h-9 w-9 items-center justify-center rounded-xl border transition-colors',
+                            isActive
+                                ? 'border-primary/30 bg-primary/10 text-primary'
+                                : 'border-border/50 bg-background/50'
+                        )}
+                    >
+                        <MessageSquare className="h-4 w-4" />
+                    </div>
 
-                {/* Title */}
-                <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{chat.title || 'Untitled Chat'}</p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                        {chat.messageCount ? `${chat.messageCount} messages` : `Chat #${index + 1}`}
-                    </p>
-                </div>
+                    {/* Title */}
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">
+                            {chat.title || 'Untitled Chat'}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                            {chat.messageCount
+                                ? `${chat.messageCount} messages`
+                                : `Chat #${index + 1}`}
+                        </p>
+                    </div>
+                </motion.button>
 
                 {/* Actions - visible on hover */}
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <motion.button
                         onClick={e => {
                             e.stopPropagation();
                             onStartEdit(chat);
                         }}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
+                        ref={renameButtonRef}
+                        aria-label="Rename chat"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
                     >
@@ -210,7 +240,8 @@ const ChatItem = ({
                             e.stopPropagation();
                             onDelete(chat.id);
                         }}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                        aria-label="Delete chat"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 transition-colors"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
                     >
@@ -246,12 +277,23 @@ const Sidebar = ({
     const [searchTerm, setSearchTerm] = useState('');
     const [editingChatId, setEditingChatId] = useState(null);
     const [editTitle, setEditTitle] = useState('');
+    const searchInputRef = useRef(null);
+    const savedChatId = useRef(null);
 
     const filteredConversations = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
         if (!term) return conversations;
         return conversations.filter(chat => (chat.title || '').toLowerCase().includes(term));
     }, [searchTerm, conversations]);
+
+    useLayoutEffect(() => {
+        if (editingChatId !== null || savedChatId.current === null) return;
+        const chatId = savedChatId.current;
+        savedChatId.current = null;
+        if (!filteredConversations.some(chat => chat.id === chatId)) {
+            searchInputRef.current?.focus();
+        }
+    }, [editingChatId, filteredConversations]);
 
     const startEditing = chat => {
         setEditingChatId(chat.id);
@@ -260,6 +302,7 @@ const Sidebar = ({
 
     const saveEdit = () => {
         if (editingChatId && editTitle.trim()) {
+            savedChatId.current = editingChatId;
             onRenameChat(editingChatId, editTitle.trim());
         }
         setEditingChatId(null);
@@ -363,6 +406,7 @@ const Sidebar = ({
                             <div className="relative">
                                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                                 <input
+                                    ref={searchInputRef}
                                     id="chat-search"
                                     name="chat-search"
                                     type="search"

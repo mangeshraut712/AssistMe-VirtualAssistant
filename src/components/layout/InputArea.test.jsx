@@ -34,4 +34,30 @@ describe('InputArea', () => {
         expect(onFileUpload).toHaveBeenCalledTimes(2);
         expect(onFileUpload).toHaveBeenLastCalledWith([file]);
     });
+
+    it('lets Enter confirm IME composition before submitting the message', () => {
+        const sendMessage = vi.fn();
+        const draft = 'こんにちは';
+        render(
+            <InputArea
+                input={draft}
+                setInput={vi.fn()}
+                isLoading={false}
+                sendMessage={sendMessage}
+            />
+        );
+
+        const message = screen.getByRole('textbox', { name: 'Message' });
+        const composingEnter = fireEvent.keyDown(message, { key: 'Enter', isComposing: true });
+        expect(sendMessage).not.toHaveBeenCalled();
+        expect(composingEnter).toBe(true);
+
+        const newline = fireEvent.keyDown(message, { key: 'Enter', shiftKey: true });
+        expect(sendMessage).not.toHaveBeenCalled();
+        expect(newline).toBe(true);
+
+        const submit = fireEvent.keyDown(message, { key: 'Enter', isComposing: false });
+        expect(sendMessage).toHaveBeenCalledExactlyOnceWith(draft);
+        expect(submit).toBe(false);
+    });
 });
