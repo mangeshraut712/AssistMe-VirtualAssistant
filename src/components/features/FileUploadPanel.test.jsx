@@ -37,6 +37,22 @@ describe('FileUploadPanel', () => {
         ]);
     });
 
+    it('clears the picker without losing the selected files', () => {
+        const { container } = render(<FileUploadPanel isOpen onClose={vi.fn()} />);
+        const input = container.querySelector('input[type="file"]');
+        const resetPicker = vi.spyOn(input, 'value', 'set');
+        const files = [
+            new File(['hello'], 'notes.txt', { type: 'text/plain' }),
+            new File(['world'], 'second.txt', { type: 'text/plain' }),
+        ];
+
+        fireEvent.change(input, { target: { files } });
+
+        expect(resetPicker).toHaveBeenCalledWith('');
+        expect(screen.getByText('notes.txt')).toBeTruthy();
+        expect(screen.getByText('second.txt')).toBeTruthy();
+    });
+
     it('rejects a file over the upload limit before calling the server', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
