@@ -244,14 +244,15 @@ class WebSearchService:
 
             # Build rich context from search results
             context_text = ""
-            source_urls = []
+            reference_lines: list[str] = []
             for i, result in enumerate(context_results, 1):
                 title = result.get('title', 'Unknown Source')
                 url = result.get('url', '')
                 content = result.get('content', '')
                 context_text += f"[Source {i}] {title}\nURL: {url}\nContent: {content}\n\n"
                 if url:
-                    source_urls.append(url)
+                    # Keep the [Source N] number so [N] citations line up with the reference list
+                    reference_lines.append(f"{i}. {url}")
 
             # Ultra-comprehensive system prompt for deep research articles
             system_prompt = """You are an expert encyclopedia writer with deep knowledge across all subjects. Your mission is to create comprehensive, insightful, and beautifully written articles that truly educate and benefit readers.
@@ -369,7 +370,7 @@ Use these research sources (cite them as [1], [2], etc.):
 {context_text}
 
 SOURCE URLS FOR REFERENCES SECTION:
-{chr(10).join(f'{i+1}. {url}' for i, url in enumerate(source_urls) if url)}
+{chr(10).join(reference_lines)}
 
 REMEMBER:
 1. Write AT LEAST 2500-4000 words total
