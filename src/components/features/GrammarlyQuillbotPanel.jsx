@@ -201,7 +201,8 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                             <button
                                 key={tool.id}
                                 onClick={() => setActiveTool(tool.id)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 whitespace-nowrap ${
+                                disabled={isProcessing}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 whitespace-nowrap disabled:opacity-50 ${
                                     activeTool === tool.id
                                         ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300'
                                         : 'text-muted-foreground hover:bg-indigo-50 dark:hover:bg-indigo-900/20'
