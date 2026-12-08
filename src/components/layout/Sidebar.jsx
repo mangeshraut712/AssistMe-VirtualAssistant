@@ -182,7 +182,6 @@ const ChatItem = ({
                     ? 'border-primary/30 bg-primary/5 shadow-xs'
                     : 'border-transparent bg-card/50 hover:border-border hover:bg-foreground/5'
             )}
-            whileHover={{ scale: 1.01 }}
             layout
         >
             <div className="flex items-center gap-3 pr-3">
