@@ -57,6 +57,17 @@ describe('Sidebar chat rows', () => {
         expect(screen.getByRole('button', { name: 'Save chat name' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Cancel renaming' })).toBeTruthy();
     });
+
+    it('exposes visible keyboard focus on the open, rename, and delete controls', () => {
+        renderSidebar();
+
+        for (const name of ['Open Groceries', 'Rename chat', 'Delete chat']) {
+            const control = screen.getByRole('button', { name });
+            control.focus();
+            expect(document.activeElement).toBe(control);
+            expect(control.className).toContain('focus-visible:ring-2');
+        }
+    });
 });
 
 describe('Sidebar chat rename focus', () => {

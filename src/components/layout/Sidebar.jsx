@@ -229,7 +229,7 @@ const ChatItem = ({
                         }}
                         ref={renameButtonRef}
                         aria-label="Rename chat"
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
                     >
@@ -241,7 +241,7 @@ const ChatItem = ({
                             onDelete(chat.id);
                         }}
                         aria-label="Delete chat"
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 transition-colors"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
                     >
