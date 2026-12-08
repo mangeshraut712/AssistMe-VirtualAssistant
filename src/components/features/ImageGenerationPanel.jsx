@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+const COPY_LINK_ERROR = 'Could not copy the image link. Open the image to copy its URL.';
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONFIGURATION
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -437,11 +439,12 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     const handleCopyLink = async (url, id) => {
         try {
             await navigator.clipboard.writeText(url);
+            setStatusMessage(current => (current === COPY_LINK_ERROR ? '' : current));
             setCopiedId(id);
             setTimeout(() => setCopiedId(null), 2000);
         } catch {
             setCopiedId(current => (current === id ? null : current));
-            setStatusMessage('Could not copy the image link. Open the image to copy its URL.');
+            setStatusMessage(COPY_LINK_ERROR);
             setTimeout(() => setStatusMessage(''), 5000);
         }
     };

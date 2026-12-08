@@ -72,4 +72,19 @@ describe('image gallery clipboard feedback', () => {
         expect(screen.getByText(/Open the image to copy its URL/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Open image' })).toBeTruthy();
     });
+
+    it('clears the copy error after a successful retry', async () => {
+        const writeText = vi
+            .fn()
+            .mockRejectedValueOnce(new DOMException('Blocked', 'NotAllowedError'))
+            .mockResolvedValueOnce(undefined);
+        const button = await openGallery(writeText);
+
+        await act(async () => fireEvent.click(button));
+        expect(screen.getByText(/Open the image to copy its URL/)).toBeTruthy();
+
+        await act(async () => fireEvent.click(button));
+        expect(button.querySelector('svg.lucide-check')).not.toBeNull();
+        expect(screen.queryByText(/Open the image to copy its URL/)).toBeNull();
+    });
 });
