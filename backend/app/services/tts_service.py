@@ -160,15 +160,16 @@ class EmotionDetector:
         "neutral": "naturally and conversationally",
     }
 
-    # Paralinguistic tags (Chatterbox-style) mapped to Gemini prompts
+    # Paralinguistic tags (Chatterbox-style) mapped to Gemini styles.
+    # text_to_speech builds "Say {style}: {text}", so these are bare styles like EMOTION_STYLES.
     PARALINGUISTIC_TAGS = {
-        "[laugh]": "Say with a light laugh: ",
-        "[chuckle]": "Say with a soft chuckle: ",
-        "[sigh]": "Say with a gentle sigh: ",
-        "[pause]": "Say with a thoughtful pause: ",
-        "[whisper]": "Say in a soft whisper: ",
-        "[excited]": "Say with excitement: ",
-        "[serious]": "Say seriously and clearly: ",
+        "[laugh]": "with a light laugh",
+        "[chuckle]": "with a soft chuckle",
+        "[sigh]": "with a gentle sigh",
+        "[pause]": "with a thoughtful pause",
+        "[whisper]": "in a soft whisper",
+        "[excited]": "with excitement",
+        "[serious]": "seriously and clearly",
     }
 
     @classmethod
