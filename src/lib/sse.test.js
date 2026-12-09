@@ -23,4 +23,18 @@ describe('createSseReader', () => {
             { type: 'done' },
         ]);
     });
+
+    it.each(['\r', '\r\n', '\n'])('accepts SSE line endings %j across chunk boundaries', ending => {
+        const payload = [':comment', 'data: {"type":"content","delta":"🙂"}', 'data: [DONE]', ''].join(ending);
+        const bytes = new TextEncoder().encode(payload);
+
+        for (let offset = 1; offset < bytes.length; offset++) {
+            const reader = createSseReader();
+            expect([
+                ...reader.push(bytes.slice(0, offset)),
+                ...reader.push(bytes.slice(offset)),
+                ...reader.finish(),
+            ]).toEqual([{ type: 'content', delta: '🙂' }, { type: 'done' }]);
+        }
+    });
 });
