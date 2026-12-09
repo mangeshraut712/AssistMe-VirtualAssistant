@@ -27,10 +27,11 @@ export function renderGrokipediaMarkdown(content) {
 
     let html = escapeHtml(content);
 
-    html = html.replace(/## References[\s\S]*?(?=## |$)/gi, '');
-    html = html.replace(/## See Also[\s\S]*?(?=## |$)/gi, '');
-    html = html.replace(/## Sources[\s\S]*?(?=## |$)/gi, '');
-    html = html.replace(/## Citations[\s\S]*?(?=## |$)/gi, '');
+    // Drop duplicate bibliography sections, not prose or longer heading titles.
+    html = html.replace(
+        /^## (?:References|See Also|Sources|Citations)[^\S\r\n]*(?:\r?\n|$)[\s\S]*?(?=^## |(?![\s\S]))/gim,
+        ''
+    );
 
     html = html.replace(/^## (.+)$/gm, (_match, title) => {
         const id = headingId(title);
