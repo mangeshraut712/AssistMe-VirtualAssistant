@@ -376,7 +376,6 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     const [isGeneratingAI, setIsGeneratingAI] = useState(false);
 
     // Refs
-    const timerRef = useRef(null);
     const stopRef = useRef(false);
     const runRef = useRef(0);
 
@@ -419,10 +418,6 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             // closed mid-run would otherwise reopen still showing STOP and a live progress
             setStatus('idle');
             setProgress(0);
-            // Interval id is assigned after this effect starts; read it at cleanup time.
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-            const timer = timerRef.current;
-            if (timer) clearInterval(timer);
         };
     }, [isOpen]);
 
@@ -620,6 +615,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
         let uploadMbps = 0;
         const ulStartTime = performance.now();
+        let checkStop;
         try {
             await new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
@@ -657,18 +653,16 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                 xhr.onerror = () => reject(new Error('Upload failed'));
                 xhr.onabort = () => resolve();
 
-                // Add abort listener
-                const checkStop = setInterval(() => {
-                    if (cancelled()) {
-                        xhr.abort();
-                        clearInterval(checkStop);
-                    }
+                checkStop = setInterval(() => {
+                    if (cancelled()) xhr.abort();
                 }, 100);
 
                 xhr.send(uploadBlob);
             });
         } catch (e) {
             console.error('Upload test failed', e);
+        } finally {
+            clearInterval(checkStop);
         }
         if (cancelled()) return;
         setLatencyData(prev => ({ ...prev, upload: ulPings }));
@@ -722,7 +716,6 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
     const reset = () => {
         stopRef.current = true;
-        if (timerRef.current) clearInterval(timerRef.current);
         setStatus('idle');
         setProgress(0);
     };

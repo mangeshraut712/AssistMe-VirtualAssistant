@@ -172,6 +172,7 @@ describe('SpeedtestPanel test run', () => {
         expect(saved.up).toBeCloseTo(10.5, 1);
         expect(saved.ping).toBe(20);
         expect(saved.jitter).toBe(20);
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('does not save a result when the run is stopped', async () => {
