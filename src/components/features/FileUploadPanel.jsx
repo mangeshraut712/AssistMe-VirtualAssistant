@@ -19,11 +19,17 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
     const handleFileSelect = event => {
         const selectedFiles = Array.from(event.currentTarget.files);
         event.currentTarget.value = '';
+        if (isProcessing) return;
         setFiles(prev => [...prev, ...selectedFiles]);
+    };
+
+    const openFilePicker = () => {
+        if (!isProcessing) fileInputRef.current?.click();
     };
 
     const handleDrop = event => {
         event.preventDefault();
+        if (isProcessing) return;
         const droppedFiles = Array.from(event.dataTransfer.files);
         setFiles(prev => [...prev, ...droppedFiles]);
     };
@@ -154,16 +160,17 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
                     <div
                         onDrop={handleDrop}
                         onDragOver={e => e.preventDefault()}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={openFilePicker}
                         onKeyDown={event => {
                             if (event.key === 'Enter' || event.key === ' ') {
                                 event.preventDefault();
-                                fileInputRef.current?.click();
+                                openFilePicker();
                             }
                         }}
                         role="button"
                         tabIndex={0}
                         aria-label="Upload files"
+                        aria-disabled={isProcessing}
                         className="border-2 border-dashed border-border rounded-xl p-12 text-center cursor-pointer hover:border-primary transition-colors bg-muted/20"
                     >
                         <Upload className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
@@ -179,6 +186,7 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
                             name="file-upload-panel"
                             ref={fileInputRef}
                             type="file"
+                            disabled={isProcessing}
                             multiple
                             onChange={handleFileSelect}
                             className="hidden"
@@ -193,7 +201,8 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
                                 <h3 className="font-semibold">Selected Files ({files.length})</h3>
                                 <button
                                     onClick={() => setFiles([])}
-                                    className="text-sm text-red-500 hover:text-red-600"
+                                    disabled={isProcessing}
+                                    className="text-sm text-red-500 hover:text-red-600 disabled:opacity-50"
                                 >
                                     Clear All
                                 </button>
@@ -216,8 +225,9 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
                                         <button
                                             type="button"
                                             onClick={() => removeFile(idx)}
+                                            disabled={isProcessing}
                                             aria-label={`Remove ${file.name}`}
-                                            className="p-1 hover:bg-background rounded transition-colors"
+                                            className="p-1 hover:bg-background rounded transition-colors disabled:opacity-50"
                                         >
                                             <X className="h-4 w-4" />
                                         </button>

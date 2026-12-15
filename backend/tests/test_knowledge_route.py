@@ -91,7 +91,7 @@ def test_search_knowledge_combines_local_and_web_results(client_and_modules, mon
     monkeypatch.setattr(module.embedding_service, "index", True)
 
     async def fake_local_search(query, top_k):
-        return [("Local result text", 0.95)]
+        return [("Local result text", 0.05)]
 
     async def fake_web_search(query, max_results):
         return [{"title": "Web Title", "content": "Web content", "score": 0.85, "url": "https://example.com"}]
@@ -108,7 +108,7 @@ def test_search_knowledge_combines_local_and_web_results(client_and_modules, mon
     payload = response.json()
     expect(payload["success"] is True, "success should be True")
     expect(len(payload["results"]) == 2, "both local and web results present")
-    expect(payload["results"][0]["score"] == 0.95, "results sorted by descending score")
+    expect(payload["results"][0]["score"] == pytest.approx(1 / 1.05), "results sorted by descending score")
     expect(payload["results"][0]["source"] == "local", "highest rank is local result")
     expect(payload["results"][1]["source"] == "web", "second rank is web result")
 
@@ -227,3 +227,36 @@ def test_grokipedia_stream_error_handling(client_and_modules, monkeypatch):
     body = response.text
     expect("data: {\"type\": \"error\", \"message\": \"Request failed\"}" in body, "must yield error event")
     expect("data: [DONE]" in body, "must conclude with [DONE]")
+
+
+def test_combined_search_preserves_nearest_first_local_ranking(client_and_modules, monkeypatch):
+    client, module = client_and_modules
+    monkeypatch.setattr(module.embedding_service, 'index', True)
+
+    async def local(query, top_k):
+        return [('Nearest document', 0.1), ('Farther document', 1.8)]
+
+    async def web(query, max_results):
+        return [{'title': 'Web', 'content': 'Result', 'score': 0.5, 'url': 'https://example.test'}]
+
+    monkeypatch.setattr(module.embedding_service, 'search', local)
+    monkeypatch.setattr(module.web_search_service, 'search_web', web)
+    response = client.post('/api/knowledge/search', json={'query': 'distance test', 'top_k': 3, 'use_web_search': True})
+    assert response.status_code == 200
+    rows = response.json()['results']
+    assert [row['text'] for row in rows] == ['Nearest document', 'Web: Result', 'Farther document']
+    assert rows[0]['score'] == pytest.approx(1 / 1.1)
+    assert rows[2]['score'] == pytest.approx(1 / 2.8)
+
+
+def test_invalid_local_distances_do_not_break_or_overweight_search(client_and_modules, monkeypatch):
+    client, module = client_and_modules
+    monkeypatch.setattr(module.embedding_service, 'index', True)
+
+    async def local(query, top_k):
+        return [('Exact', 0.0), ('Negative', -0.5), ('Infinity', float('inf')), ('NaN', float('nan'))]
+
+    monkeypatch.setattr(module.embedding_service, 'search', local)
+    response = client.post('/api/knowledge/search', json={'query': 'distance test', 'top_k': 4, 'use_web_search': False})
+    assert response.status_code == 200
+    assert response.json()['results'] == [{'text': 'Exact', 'score': 1.0, 'source': 'local'}]

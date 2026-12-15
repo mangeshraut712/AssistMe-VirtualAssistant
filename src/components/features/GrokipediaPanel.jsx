@@ -39,7 +39,7 @@ import {
     ArrowUp,
 } from 'lucide-react';
 import { createApiClient } from '@/lib/apiClient';
-import { renderGrokipediaMarkdown } from '@/lib/grokipediaMarkdown';
+import { renderGrokipediaMarkdown, tocHeadingId } from '@/lib/grokipediaMarkdown';
 import { createSseReader } from '@/lib/sse';
 import { isSafeHttpUrl, joinApiUrl } from '@/lib/urls';
 import { cn, copyToClipboard } from '@/lib/utils';
@@ -280,7 +280,11 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
         term => {
             const updated = [term, ...searchHistory.filter(t => t !== term)].slice(0, 8);
             setSearchHistory(updated);
-            localStorage.setItem('grokipedia-history-v3', JSON.stringify(updated));
+            try {
+                localStorage.setItem('grokipedia-history-v3', JSON.stringify(updated));
+            } catch {
+                // Blocked or full storage must not stop the search itself.
+            }
         },
         [searchHistory]
     );
@@ -371,12 +375,12 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                     return;
                 }
 
-                const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                const id = tocHeadingId(title);
                 currentH2 = { id, title, level: 2, subItems: [] };
                 tocItems.push(currentH2);
             } else if (h3Match && currentH2) {
                 const title = h3Match[1].replace(/\*\*/g, '').trim();
-                const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                const id = tocHeadingId(title);
                 currentH2.subItems.push({ id, title, level: 3 });
             }
         });
