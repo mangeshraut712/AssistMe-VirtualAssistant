@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+const COPY_LINK_ERROR = 'Could not copy the image link. Open the image to copy its URL.';
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONFIGURATION
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -193,6 +195,8 @@ const GalleryItem = ({ item, index, onDownload, onCopyLink, onViewFull, onDelete
                     <span className="text-white/60 text-xs">{item.model || 'Gemini'}</span>
                     <div className="flex items-center gap-2">
                         <motion.button
+                            type="button"
+                            aria-label="Open image"
                             onClick={e => {
                                 e.stopPropagation();
                                 onViewFull(item.url);
@@ -204,6 +208,8 @@ const GalleryItem = ({ item, index, onDownload, onCopyLink, onViewFull, onDelete
                             <ExternalLink className="h-4 w-4" />
                         </motion.button>
                         <motion.button
+                            type="button"
+                            aria-label="Copy image link"
                             onClick={e => {
                                 e.stopPropagation();
                                 onCopyLink(item.url, item.id);
@@ -394,6 +400,8 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                     note: img.note,
                 }));
                 setGallery(prev => [...newImages, ...prev]);
+                // Only a finished generation clears the box; a failed one keeps the text to retry
+                setPrompt('');
 
                 // Show success message for Premium
                 const firstImg = data.data[0];
@@ -407,7 +415,6 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
             setError(e.message);
         } finally {
             setIsGenerating(false);
-            setPrompt('');
         }
     };
 
@@ -430,10 +437,17 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     };
 
     // Copy Link
-    const handleCopyLink = (url, id) => {
-        navigator.clipboard.writeText(url);
-        setCopiedId(id);
-        setTimeout(() => setCopiedId(null), 2000);
+    const handleCopyLink = async (url, id) => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setStatusMessage(current => (current === COPY_LINK_ERROR ? '' : current));
+            setCopiedId(id);
+            setTimeout(() => setCopiedId(null), 2000);
+        } catch {
+            setCopiedId(current => (current === id ? null : current));
+            setStatusMessage(COPY_LINK_ERROR);
+            setTimeout(() => setStatusMessage(''), 5000);
+        }
     };
 
     // View Full

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatFileSize, formatRelativeTime, retry, storage } from './utils';
+import { copyToClipboard, formatFileSize, formatRelativeTime, retry, storage } from './utils';
 
 describe('formatRelativeTime', () => {
     const NOW = new Date('2024-06-15T12:00:00Z');
@@ -95,5 +95,30 @@ describe('storage', () => {
 
         expect(storage.remove('k')).toBe(true);
         expect(storage.get('k', 'gone')).toBe('gone');
+    });
+});
+
+describe('copyToClipboard', () => {
+    const insecureContext = result => {
+        Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        document.execCommand = vi.fn(() => result);
+    };
+
+    afterEach(() => {
+        delete document.execCommand;
+        delete navigator.clipboard;
+        delete window.isSecureContext;
+    });
+
+    it('reports false when the fallback copy command fails', async () => {
+        insecureContext(false);
+        expect(await copyToClipboard('hello')).toBe(false);
+    });
+
+    it('reports true when the fallback copy command succeeds', async () => {
+        insecureContext(true);
+        expect(await copyToClipboard('hello')).toBe(true);
+        expect(document.querySelector('textarea')).toBeNull();
     });
 });

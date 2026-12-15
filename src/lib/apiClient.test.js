@@ -67,3 +67,42 @@ describe('createApiClient streamChat', () => {
         expect(onError).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('createApiClient error messages', () => {
+    const failing = (status, body) => ({
+        ok: false,
+        status,
+        statusText: 'Unprocessable Entity',
+        headers: { get: () => 'application/json' },
+        json: async () => body,
+    });
+
+    it('turns a FastAPI validation error list into readable text', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                failing(422, {
+                    detail: [
+                        { loc: ['body', 'messages'], msg: 'Field required', type: 'missing' },
+                        { loc: ['body', 'model'], msg: 'Input should be a string', type: 'string_type' },
+                    ],
+                })
+            )
+        );
+
+        await expect(createApiClient().streamChat({ messages: [] })).rejects.toThrow(
+            'Field required; Input should be a string'
+        );
+    });
+
+    it('reads message from an object detail and keeps string details as they are', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValueOnce(failing(400, { detail: { message: 'Too many requests' } }))
+        );
+        await expect(createApiClient().streamChat({ messages: [] })).rejects.toThrow('Too many requests');
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(failing(403, { detail: 'Forbidden' })));
+        await expect(createApiClient().streamChat({ messages: [] })).rejects.toThrow('Forbidden');
+    });
+});

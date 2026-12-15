@@ -48,8 +48,10 @@ Be respectful and inclusive. We welcome contributions from everyone.
    
    # Backend (terminal 2)
    cd backend
-   python -m uvicorn app.main:app --reload
+   python -m uvicorn app.main:app --reload --port 8001
    ```
+
+   Vite forwards local `/api` and `/health` requests to port 8001.
 
 ## Development Workflow
 
