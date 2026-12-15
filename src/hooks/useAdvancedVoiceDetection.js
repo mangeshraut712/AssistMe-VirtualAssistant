@@ -72,9 +72,12 @@ export const useAdvancedVoiceDetection = ({
     // REFS
     // ─────────────────────────────────────────────────────────────────────────
     const recognitionRef = useRef(null);
+    const stoppedRecognitionRef = useRef(null);
     const pauseTimerRef = useRef(null);
     const transcriptRef = useRef('');
     const streamRef = useRef(null);
+    const restartPendingRef = useRef(null);
+    const restartTimerRef = useRef(null);
     const audioCtxRef = useRef(null);
     const analyserRef = useRef(null);
     const animationFrameRef = useRef(null);
@@ -140,6 +143,16 @@ export const useAdvancedVoiceDetection = ({
         setAudioLevel(0);
         setIsSpeechDetected(false);
     }, []);
+
+    // Stop every microphone track and the level meter. Used when recognition ends on its own
+    // (pause timer, browser end), before a new start, and by stop().
+    const releaseMicrophone = useCallback(() => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        stopAudioMonitoring();
+    }, [stopAudioMonitoring]);
 
     // ─────────────────────────────────────────────────────────────────────────
     // SPEECH RECOGNITION
@@ -214,7 +227,15 @@ export const useAdvancedVoiceDetection = ({
         };
 
         recognition.onend = () => {
+            // A late onend from a recognizer that was replaced by a newer session must not
+            // touch the newer session: no listening reset, no early submit, no timer clear.
+            if (recognitionRef.current !== recognition) return;
+
             setIsListening(false);
+            // Keep the mic for a pending no-speech restart
+            if (restartPendingRef.current !== recognition) {
+                releaseMicrophone();
+            }
 
             const finalText = transcriptRef.current.trim();
             if (finalText.length > 2) {
@@ -235,19 +256,42 @@ export const useAdvancedVoiceDetection = ({
             }
 
             // Auto-restart on no-speech
-            if (event.error === 'no-speech' && VOICE_CONFIG.recovery.autoRestart) {
-                setTimeout(() => {
-                    if (!isMuted && recognitionRef.current) {
+            if (
+                event.error === 'no-speech' &&
+                VOICE_CONFIG.recovery.autoRestart &&
+                recognitionRef.current === recognition &&
+                stoppedRecognitionRef.current !== recognition &&
+                restartPendingRef.current !== recognition
+            ) {
+                clearTimeout(restartTimerRef.current);
+                restartPendingRef.current = recognition;
+                restartTimerRef.current = setTimeout(() => {
+                    if (restartPendingRef.current !== recognition) return;
+                    restartTimerRef.current = null;
+                    restartPendingRef.current = null;
+                    if (recognitionRef.current !== recognition) return;
+
+                    if (!isMuted) {
                         try {
-                            recognitionRef.current.start();
-                        } catch (e) {}
+                            recognition.start();
+                            return;
+                        } catch {}
                     }
+                    releaseMicrophone();
                 }, VOICE_CONFIG.recovery.autoRestartDelay);
             }
         };
 
         return recognition;
-    }, [language, isMuted, onError, onFinalTranscript, onInterimTranscript, confidence]);
+    }, [
+        language,
+        isMuted,
+        onError,
+        onFinalTranscript,
+        onInterimTranscript,
+        confidence,
+        releaseMicrophone,
+    ]);
 
     // ─────────────────────────────────────────────────────────────────────────
     // CONTROL FUNCTIONS
@@ -260,6 +304,8 @@ export const useAdvancedVoiceDetection = ({
             const stream = await navigator.mediaDevices.getUserMedia({
                 audio: VOICE_CONFIG.audio.constraints,
             });
+            // Never leave an earlier stream, AudioContext or meter loop running
+            releaseMicrophone();
             streamRef.current = stream;
 
             // Start audio monitoring for visualization
@@ -268,6 +314,7 @@ export const useAdvancedVoiceDetection = ({
             // Initialize and start recognition
             const recognition = initRecognition();
             if (recognition) {
+                stoppedRecognitionRef.current = null;
                 recognitionRef.current = recognition;
                 recognition.start();
             }
@@ -275,9 +322,14 @@ export const useAdvancedVoiceDetection = ({
             console.error('Failed to start voice detection:', e);
             onError?.('Microphone access denied.');
         }
-    }, [isListening, isMuted, initRecognition, startAudioMonitoring, onError]);
+    }, [isListening, isMuted, initRecognition, startAudioMonitoring, releaseMicrophone, onError]);
 
     const stop = useCallback(() => {
+        stoppedRecognitionRef.current = recognitionRef.current;
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+        restartPendingRef.current = null;
+
         if (recognitionRef.current && isListening) {
             try {
                 recognitionRef.current.stop();
@@ -289,14 +341,9 @@ export const useAdvancedVoiceDetection = ({
             pauseTimerRef.current = null;
         }
 
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-
-        stopAudioMonitoring();
+        releaseMicrophone();
         setIsListening(false);
-    }, [isListening, stopAudioMonitoring]);
+    }, [isListening, releaseMicrophone]);
 
     const toggleMute = useCallback(() => {
         setIsMuted(prev => !prev);
@@ -315,11 +362,18 @@ export const useAdvancedVoiceDetection = ({
     // ─────────────────────────────────────────────────────────────────────────
     // CLEANUP
     // ─────────────────────────────────────────────────────────────────────────
+    // Run stop() only when the component unmounts. Depending on [stop] re-ran the previous
+    // cleanup (with a stale isListening) every time listening started, which stopped the
+    // microphone and flipped isListening back to false right after recognition began.
+    const stopRef = useRef(stop);
+    useEffect(() => {
+        stopRef.current = stop;
+    }, [stop]);
     useEffect(() => {
         return () => {
-            stop();
+            stopRef.current();
         };
-    }, [stop]);
+    }, []);
 
     // ─────────────────────────────────────────────────────────────────────────
     // RETURN
