@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 from typing import TypedDict
 
 from fastapi import APIRouter, HTTPException
@@ -51,7 +52,9 @@ async def search_knowledge(request: SearchRequest):
     """
     Search the knowledge base and optionally the web.
 
-    This endpoint combines local RAG with web search for comprehensive results.
+    Local squared L2 distances become affinity scores 1/(1+distance), preserving
+    nearest-first order. Web scores retain their provider's higher-is-better
+    scale. These are ranking heuristics, not calibrated relevance probabilities.
     """
     query = request.normalized_query()
     if not query:
@@ -63,14 +66,17 @@ async def search_knowledge(request: SearchRequest):
         # First, search local knowledge base if available
         if embedding_service.index:
             local_results = await embedding_service.search(query, request.top_k)
-            results.extend([
-                {
+            # FAISS IndexFlatL2 returns smaller-is-better squared distances.
+            # Convert to a bounded affinity before the higher-is-better merge.
+            for text, distance in local_results:
+                distance = float(distance)
+                if not math.isfinite(distance) or distance < 0:
+                    continue
+                results.append({
                     "text": text,
-                    "score": float(score),
-                    "source": "local"
-                }
-                for text, score in local_results
-            ])
+                    "score": 1.0 / (1.0 + distance),
+                    "source": "local",
+                })
 
         # Then, search the web if enabled
         if request.use_web_search:

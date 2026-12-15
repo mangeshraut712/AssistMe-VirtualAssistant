@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderGrokipediaMarkdown } from './grokipediaMarkdown';
+import { renderGrokipediaMarkdown, tocHeadingId } from './grokipediaMarkdown';
 import { isSafeHttpUrl, joinApiUrl } from './urls';
 
 function render(html) {
@@ -24,6 +24,32 @@ describe('renderGrokipediaMarkdown', () => {
         expect(host.textContent).toContain('alert(1)');
     });
 
+    it('omits only standalone bibliography headings and keeps ordinary article text', () => {
+        const host = render(renderGrokipediaMarkdown([
+            '## Sources of Light',
+            'Keep this discussion of light.',
+            'A phrase such as ## References can occur in prose.',
+            '### Sources in diagrams',
+            'Keep this subsection.',
+            '## References',
+            'Hide the duplicate bibliography.',
+            '### Bibliography details',
+            'Also hide its subsection.',
+            '## Background',
+            'Keep the next article section.',
+            '## Citations',
+            'Hide citations at the end.',
+        ].join('\n\n')));
+
+        expect([...host.querySelectorAll('h2')].map(item => item.textContent))
+            .toEqual(['Sources of Light', 'Background']);
+        expect(host.querySelector('h3')?.textContent).toBe('Sources in diagrams');
+        expect(host.textContent).toContain('## References can occur in prose.');
+        expect(host.textContent).toContain('Keep the next article section.');
+        expect(host.textContent).not.toContain('Hide');
+        expect(host.textContent).not.toContain('Also hide');
+    });
+
     it('does not let a heading break out of its attribute', () => {
         const html = renderGrokipediaMarkdown('## Hello " onclick=alert(1)');
         const host = render(html);
@@ -32,6 +58,20 @@ describe('renderGrokipediaMarkdown', () => {
         expect(heading).toBeTruthy();
         expect(heading.getAttribute('onclick')).toBeNull();
         expect(heading.textContent).toContain('Hello');
+    });
+    it('renders "* " bullets as list items, not italics', () => {
+        const host = render(renderGrokipediaMarkdown('## Facts\n\n* Alpha\n* Beta'));
+        const items = [...host.querySelectorAll('li')].map(li => li.textContent.trim());
+
+        expect(items).toEqual(['Alpha', 'Beta']);
+        expect(host.querySelector('em')).toBeNull();
+    });
+
+    it('still italicises a *word* inside a bullet', () => {
+        const host = render(renderGrokipediaMarkdown('* one *two*\n* three'));
+
+        expect(host.querySelectorAll('li')).toHaveLength(2);
+        expect(host.querySelector('li em').textContent).toBe('two');
     });
 });
 
@@ -55,4 +95,15 @@ describe('joinApiUrl', () => {
             'https://api.example.com/api/chat'
         );
     });
+});
+
+describe('tocHeadingId', () => {
+    it.each(['Awards & Recognition', "Mars' Moons", 'What is AI?', 'Plain heading'])(
+        'matches the id of the rendered heading for "%s"',
+        title => {
+            const host = render(renderGrokipediaMarkdown(`## ${title}\n\ntext`));
+
+            expect(host.querySelector('h2')?.id).toBe(tocHeadingId(title));
+        }
+    );
 });
