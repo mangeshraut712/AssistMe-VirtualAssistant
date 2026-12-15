@@ -129,6 +129,12 @@ SECRET_KEY=your-secret-key
 - `POST /api/knowledge/grokipedia/stream` - Stream article
 - `POST /api/knowledge/search` - Search knowledge
 
+Local FAISS L2 distances are converted to `1 / (1 + distance)` affinities so
+nearer local matches rank higher. Invalid negative or nonfinite distances are
+omitted. FAISS reports [squared L2 distances](https://github.com/facebookresearch/faiss/wiki/MetricType-and-distances#metric_l2).
+Web results retain their provider scores; the combined scores are ranking
+heuristics and are not calibrated relevance probabilities.
+
 ### Image
 - `POST /api/images/generate` - Generate image
 

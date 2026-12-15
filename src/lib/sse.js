@@ -6,7 +6,7 @@ export function createSseReader() {
     const decoder = new TextDecoder();
 
     const parse = flush => {
-        const parts = buffer.split('\n');
+        const parts = buffer.split(/\r\n|\r|\n/);
         if (flush) {
             buffer = '';
         } else {
@@ -14,8 +14,7 @@ export function createSseReader() {
         }
 
         const events = [];
-        for (const part of parts) {
-            const line = part.replace(/\r$/, '');
+        for (const line of parts) {
             if (!line.startsWith('data:')) continue;
             const dataStr = line.slice(5).trim();
             if (!dataStr) continue;
