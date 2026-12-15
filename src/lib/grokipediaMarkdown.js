@@ -43,7 +43,9 @@ export function renderGrokipediaMarkdown(content) {
     });
 
     html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="grok-bold">$1</strong>');
-    html = html.replace(/\*([^*]+?)\*/g, '<em class="grok-italic">$1</em>');
+    // The opening * must touch the text and the span stays on one line, or two
+    // "* item" bullets pair up as italics before the list rule runs.
+    html = html.replace(/\*([^*\s][^*\n]*)\*/g, '<em class="grok-italic">$1</em>');
     html = html.replace(/\[(\d+)\]/g, '<sup class="grok-citation" title="Source $1">[$1]</sup>');
     html = html.replace(/^[•\-*]\s+(.+)$/gm, '<li class="grok-li">$1</li>');
     html = html.replace(/((?:<li class="grok-li">.*?<\/li>\s*)+)/g, '<ul class="grok-ul">$1</ul>');
