@@ -24,6 +24,32 @@ describe('renderGrokipediaMarkdown', () => {
         expect(host.textContent).toContain('alert(1)');
     });
 
+    it('omits only standalone bibliography headings and keeps ordinary article text', () => {
+        const host = render(renderGrokipediaMarkdown([
+            '## Sources of Light',
+            'Keep this discussion of light.',
+            'A phrase such as ## References can occur in prose.',
+            '### Sources in diagrams',
+            'Keep this subsection.',
+            '## References',
+            'Hide the duplicate bibliography.',
+            '### Bibliography details',
+            'Also hide its subsection.',
+            '## Background',
+            'Keep the next article section.',
+            '## Citations',
+            'Hide citations at the end.',
+        ].join('\n\n')));
+
+        expect([...host.querySelectorAll('h2')].map(item => item.textContent))
+            .toEqual(['Sources of Light', 'Background']);
+        expect(host.querySelector('h3')?.textContent).toBe('Sources in diagrams');
+        expect(host.textContent).toContain('## References can occur in prose.');
+        expect(host.textContent).toContain('Keep the next article section.');
+        expect(host.textContent).not.toContain('Hide');
+        expect(host.textContent).not.toContain('Also hide');
+    });
+
     it('does not let a heading break out of its attribute', () => {
         const html = renderGrokipediaMarkdown('## Hello " onclick=alert(1)');
         const host = render(html);
