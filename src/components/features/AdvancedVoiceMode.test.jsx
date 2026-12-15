@@ -1,6 +1,15 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdvancedVoiceMode, { cleanResponseText } from './AdvancedVoiceMode';
+
+// jsdom does not implement the browser scrolling API used by the transcript.
+const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
+beforeEach(() => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+    window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+});
 
 function installSpeechRecognition() {
     const instances = [];
