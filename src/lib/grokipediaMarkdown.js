@@ -18,6 +18,14 @@ function headingId(text) {
 }
 
 /**
+ * Anchor id for a heading's raw markdown text, identical to the id that
+ * renderGrokipediaMarkdown puts on the rendered heading (it slugs the escaped text).
+ */
+export function tocHeadingId(title) {
+    return headingId(escapeHtml(title));
+}
+
+/**
  * Render encyclopedia markdown to HTML.
  * Model output is untrusted, so text is escaped before tags are added and
  * the result is passed through DOMPurify.
