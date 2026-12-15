@@ -97,7 +97,7 @@ class TextNormalizer:
         # 7. Remove markdown
         text = re.sub(r'\*{1,2}([^*]+)\*{1,2}', r'\1', text)  # Bold/italic
         text = re.sub(r'`([^`]+)`', r'\1', text)  # Code
-        text = re.sub(r'#{1,6}\s+', '', text)  # Headers
+        text = re.sub(r'(?<!\S)#{1,6}\s+', '', text)  # Headers (not the # in "C#")
 
         return text.strip()
 
@@ -160,15 +160,16 @@ class EmotionDetector:
         "neutral": "naturally and conversationally",
     }
 
-    # Paralinguistic tags (Chatterbox-style) mapped to Gemini prompts
+    # Paralinguistic tags (Chatterbox-style) mapped to Gemini styles.
+    # text_to_speech builds "Say {style}: {text}", so these are bare styles like EMOTION_STYLES.
     PARALINGUISTIC_TAGS = {
-        "[laugh]": "Say with a light laugh: ",
-        "[chuckle]": "Say with a soft chuckle: ",
-        "[sigh]": "Say with a gentle sigh: ",
-        "[pause]": "Say with a thoughtful pause: ",
-        "[whisper]": "Say in a soft whisper: ",
-        "[excited]": "Say with excitement: ",
-        "[serious]": "Say seriously and clearly: ",
+        "[laugh]": "with a light laugh",
+        "[chuckle]": "with a soft chuckle",
+        "[sigh]": "with a gentle sigh",
+        "[pause]": "with a thoughtful pause",
+        "[whisper]": "in a soft whisper",
+        "[excited]": "with excitement",
+        "[serious]": "seriously and clearly",
     }
 
     @classmethod
@@ -668,6 +669,9 @@ def _speak_emails(text: str) -> str:
         end = at + 1
         while end < len(text) and (text[end].isalnum() or text[end] in "._-"):
             end += 1
+        # A sentence-ending period (or dash) is not part of the address
+        while end > at + 1 and text[end - 1] in "._-":
+            end -= 1
         token = text[start:end]
         if start < at and "." in token[at - start + 1 :]:
             spoken = token.replace("@", " at ").replace(".", " dot ")
