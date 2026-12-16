@@ -1,3 +1,4 @@
+import CopyOutput from './CopyOutput';
 import { useState } from 'react';
 import {
     X,
@@ -9,8 +10,6 @@ import {
     Volume2,
     ScanText,
     Sparkles,
-    Check,
-    Copy,
     RotateCcw,
     BookA,
     MoveHorizontal,
@@ -268,7 +267,6 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
     const [inputText, setInputText] = useState('');
     const [outputText, setOutputText] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
-    const [copied, setCopied] = useState(false);
 
     const indianLanguages = [
         { code: 'en', name: 'English' },
@@ -334,13 +332,6 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
         } finally {
             setIsProcessing(false);
         }
-    };
-
-    const handleCopy = async () => {
-        if (!outputText) return;
-        await navigator.clipboard.writeText(outputText);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
     };
 
     return (
@@ -441,18 +432,11 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                                 </div>
                             )}
                             {outputText && (
-                                <div className="absolute top-4 right-4 flex gap-2">
-                                    <button
-                                        onClick={handleCopy}
-                                        className="p-2 bg-background/80 backdrop-blur-sm rounded-lg border border-border/50 shadow-xs hover:bg-background transition-all"
-                                        title="Copy"
-                                    >
-                                        {copied ? (
-                                            <Check className="h-4 w-4 text-green-500" />
-                                        ) : (
-                                            <Copy className="h-4 w-4 text-muted-foreground" />
-                                        )}
-                                    </button>
+                                <div className="mt-4 flex gap-2">
+                                    <CopyOutput
+                                        text={outputText}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border bg-background hover:bg-muted"
+                                    />
                                 </div>
                             )}
                         </div>
