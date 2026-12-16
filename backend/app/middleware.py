@@ -131,7 +131,7 @@ class RateLimitContextMiddleware(BaseHTTPMiddleware):
     """Middleware to prepare rate limiting context."""
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        trust_proxy = os.getenv("TRUST_PROXY", "").strip().lower() in {
+        trust_proxy = os.getenv("TRUST_PROXY", os.getenv("TRUST_PROXY_HEADERS", "")).strip().lower() in {
             "1",
             "true",
             "yes",

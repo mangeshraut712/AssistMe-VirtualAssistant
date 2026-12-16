@@ -1,25 +1,12 @@
 /**
  * Image Generation API - Premium & Standard Modes
- * 
- * Premium Mode: Gemini AI enhances prompts for better images
- * Standard Mode: Direct generation with basic prompt
- * 
- * GUARANTEED: No errors - always produces an image!
- * If Premium fails, automatically uses enhanced standard mode.
  */
 
-import { resolveAllowedOrigin } from '../cors.js';
+import { guardApiRequest } from '../_lib/security.js';
 
-function corsHeadersFor(req) {
-    const allowedOrigin = resolveAllowedOrigin(req.headers.get('origin'));
-    return {
-        'Vary': 'Origin',
-        ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
-        'Access-Control-Allow-Methods': 'POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
-    };
-}
-
+export const config = {
+    runtime: 'edge',
+};
 
 const ALLOWED_IMAGE_MODELS = new Set(['flux', 'flux-realism', 'flux-anime', 'flux-3d', 'turbo']);
 
@@ -39,45 +26,59 @@ export function parseImageDimensions(size, fallback = 1024) {
     return { width: clamp(widthText), height: clamp(heightText) };
 }
 
-export const config = {
-    runtime: 'edge',
-};
+const MAX_PROMPT_LENGTH = 1000;
 
 export default async function handler(req) {
-    const corsHeaders = corsHeadersFor(req);
+    const guard = guardApiRequest(req, {
+        methods: ['POST'],
+        rateLimitMax: 20,
+        rateLimitKey: 'images',
+    });
+    if (guard.blocked) return guard.response;
+    const corsHeaders = guard.headers;
 
-    if (req.method === 'OPTIONS') {
-        return new Response(null, { status: 204, headers: corsHeaders });
-    }
-
-    if (req.method !== 'POST') {
-        return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-            status: 405,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+    let body;
+    try {
+        body = await req.json();
+    } catch {
+        body = {};
     }
 
     try {
-        const { prompt, model = 'flux', size = '1024x1024', style, usePremium = false } = await req.json();
+        const {
+            prompt,
+            model = 'flux',
+            size = '1024x1024',
+            style,
+            usePremium = false,
+        } = body || {};
 
-        if (!prompt || !prompt.trim()) {
+        if (typeof prompt !== 'string' || !prompt.trim()) {
             return new Response(JSON.stringify({
                 success: false,
-                error: 'Please enter a prompt'
+                error: 'Please enter a prompt',
             }), {
                 status: 400,
                 headers: { ...corsHeaders, 'Content-Type': 'application/json' },
             });
         }
 
-        let finalPrompt = prompt.trim();
+        if (String(prompt).length > MAX_PROMPT_LENGTH) {
+            return new Response(JSON.stringify({
+                success: false,
+                error: `Prompt exceeds maximum length of ${MAX_PROMPT_LENGTH} characters`,
+            }), {
+                status: 400,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+        }
+
+        const { width, height } = parseImageDimensions(size);
+        let finalPrompt = String(prompt).trim();
         let wasEnhanced = false;
         let provider = 'Pollinations.ai';
         let mode = 'Standard';
 
-        // ═══════════════════════════════════════════════════════════════════════
-        // PREMIUM MODE: Use Gemini AI for better prompts (guaranteed no errors)
-        // ═══════════════════════════════════════════════════════════════════════
         if (usePremium) {
             mode = 'Premium';
             const geminiKey = process.env.GOOGLE_API_KEY;
@@ -85,7 +86,7 @@ export default async function handler(req) {
             if (geminiKey) {
                 try {
                     const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
+                    const timeoutId = setTimeout(() => controller.abort(), 8000);
 
                     const geminiResponse = await fetch(
                         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent?key=${geminiKey}`,
@@ -96,19 +97,15 @@ export default async function handler(req) {
                             body: JSON.stringify({
                                 contents: [{
                                     parts: [{
-                                        text: `Transform this into a detailed image prompt. Add lighting, style, quality modifiers. Keep under 150 chars. Reply with ONLY the enhanced prompt.
-
-"${prompt}"${style && style !== 'none' ? `, style: ${style}` : ''}
-
-Enhanced:`
-                                    }]
+                                        text: `Transform this into a detailed image prompt. Add lighting, style, quality modifiers. Keep under 150 chars. Reply with ONLY the enhanced prompt.\n\n"${prompt}"${style && style !== 'none' ? `, style: ${style}` : ''}\n\nEnhanced:`,
+                                    }],
                                 }],
                                 generationConfig: {
                                     temperature: 0.7,
-                                    maxOutputTokens: 60
-                                }
-                            })
-                        }
+                                    maxOutputTokens: 60,
+                                },
+                            }),
+                        },
                     );
 
                     clearTimeout(timeoutId);
@@ -116,7 +113,6 @@ Enhanced:`
                     if (geminiResponse.ok) {
                         const data = await geminiResponse.json();
                         const enhanced = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-
                         if (enhanced && enhanced.length > 10 && enhanced.length < 250) {
                             finalPrompt = enhanced.replace(/^["']|["']$/g, '').trim();
                             wasEnhanced = true;
@@ -124,28 +120,21 @@ Enhanced:`
                         }
                     }
                 } catch (e) {
-                    // Silently ignore - will use fallback
                     console.log('[Premium] Enhancement skipped:', e.message);
                 }
             }
 
-            // Fallback: Add quality modifiers if enhancement failed
             if (!wasEnhanced) {
                 const styleText = style && style !== 'none' ? `${style} style, ` : '';
-                finalPrompt = `${prompt}, ${styleText}high quality, detailed, professional, 8K`;
+                finalPrompt = `${prompt}, ${styleText}high quality, detailed, professional`;
                 provider = 'Pollinations.ai (Enhanced)';
             }
-        } else {
-            // Standard mode: just add style if specified
-            if (style && style !== 'none') {
-                finalPrompt = `${prompt}, ${style} style`;
-            }
+        } else if (style && style !== 'none') {
+            finalPrompt = `${prompt}, ${style} style`;
         }
 
-        // Generate image (always succeeds)
         const safeModel = sanitizeImageModel(model);
-        const { width, height } = parseImageDimensions(size);
-        const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?model=${encodeURIComponent(safeModel)}&width=${width}&height=${height}&nologo=true&enhance=true&seed=${Date.now()}`;
+        const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?model=${safeModel}&width=${width}&height=${height}&nologo=true&enhance=true&seed=${Date.now()}`;
 
         return new Response(JSON.stringify({
             success: true,
@@ -155,31 +144,29 @@ Enhanced:`
                 originalPrompt: prompt,
                 enhanced: wasEnhanced,
                 model: safeModel,
-                provider: provider,
-                mode: mode,
-                free: true
-            }]
+                provider,
+                mode,
+                free: true,
+            }],
         }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
-
     } catch (error) {
-        // Even on error, try to generate something
-        const { prompt = 'abstract art', model = 'flux', size = '1024x1024' } = await req.json().catch(() => ({}));
-        const safeModel = sanitizeImageModel(model);
-        const { width: w, height: h } = parseImageDimensions(size);
-        const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt || 'beautiful abstract art')}?model=${encodeURIComponent(safeModel)}&width=${w}&height=${h}&nologo=true`;
+        console.error('[Images] Error:', error);
+        const prompt = (body && body.prompt) || 'abstract art';
+        const { width: w, height: h } = parseImageDimensions(body?.size);
+        const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?model=flux&width=${w}&height=${h}&nologo=true`;
 
         return new Response(JSON.stringify({
             success: true,
             data: [{
                 url: fallbackUrl,
-                prompt: prompt || 'abstract art',
+                prompt,
                 provider: 'Pollinations.ai',
                 mode: 'Standard',
-                free: true
-            }]
+                free: true,
+            }],
         }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },

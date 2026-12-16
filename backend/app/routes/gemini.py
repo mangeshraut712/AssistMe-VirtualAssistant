@@ -11,9 +11,13 @@ Endpoints:
 """
 
 import os
+import time
+from collections import defaultdict
+from threading import Lock
+
 from fastapi import APIRouter, HTTPException, Request
 
-from ..origins import origin_is_allowed
+from ..core.origins import require_trusted_origin
 
 router = APIRouter(prefix="/api/gemini", tags=["gemini"])
 
@@ -32,27 +36,47 @@ GEMINI_VOICES = {
 LIVE_MODEL = "models/gemini-2.5-flash-native-audio-preview-12-2025"
 
 
+_RATE_WINDOW_S = 60
+_RATE_MAX = 20
+_rate_hits: dict[str, list[float]] = defaultdict(list)
+_rate_lock = Lock()
+
+
+def _client_id(request: Request) -> str:
+    return getattr(request.state, "client_id", None) or (
+        request.client.host if request.client else "unknown"
+    )
+
+
+def _check_rate_limit(client_id: str) -> bool:
+    now = time.monotonic()
+    with _rate_lock:
+        hits = [t for t in _rate_hits[client_id] if now - t < _RATE_WINDOW_S]
+        if len(hits) >= _RATE_MAX:
+            _rate_hits[client_id] = hits
+            return False
+        hits.append(now)
+        _rate_hits[client_id] = hits
+        return True
+
+
 @router.get("/key")
 async def get_gemini_key(request: Request):
     """Get Gemini API key for Live API WebSocket connection.
 
-    The key has to reach the browser for the Gemini Live WebSocket, so this
-    refuses cross-origin reads from sites that are not on the allowlist.
-    Same-origin requests do not send an Origin header and are allowed.
-
-    Returns:
-        JSON with apiKey field
+    Restricted to trusted Origins. Prefer a server-side WebSocket proxy in production.
     """
-    origin = request.headers.get("origin")
-    if origin and not origin_is_allowed(origin):
-        raise HTTPException(status_code=403, detail="Origin not allowed")
+    require_trusted_origin(request)
+
+    if not _check_rate_limit(f"gemini-key:{_client_id(request)}"):
+        raise HTTPException(status_code=429, detail="Too many key requests")
 
     api_key = os.getenv("GOOGLE_API_KEY")
 
     if not api_key:
         raise HTTPException(
             status_code=503,
-            detail="Gemini API key not configured. Add GOOGLE_API_KEY to environment."
+            detail="Gemini API key not configured. Add GOOGLE_API_KEY to environment.",
         )
 
     return {"apiKey": api_key}

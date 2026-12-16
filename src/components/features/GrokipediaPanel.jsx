@@ -210,7 +210,13 @@ const TocItem = ({
 };
 
 const SourceCard = ({ source, index }) => {
-    if (!isSafeHttpUrl(source?.url)) return null;
+    if (!isSafeHttpUrl(source?.url)) {
+        return (
+            <span className="text-xs text-muted-foreground">
+                {source?.title || 'Source unavailable'}
+            </span>
+        );
+    }
     let hostname = 'source';
     try {
         hostname = new URL(source.url).hostname.replace('www.', '');

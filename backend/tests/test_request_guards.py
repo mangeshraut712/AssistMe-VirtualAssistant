@@ -161,8 +161,10 @@ def test_gemini_key_is_not_readable_from_an_unlisted_origin(monkeypatch):
         "allowed origin receives the configured key",
     )
 
-    same_origin = client.get("/api/gemini/key")
-    expect(same_origin.status_code == 200, "a request without Origin is same-origin")
+    same_origin = client.get("/api/gemini/key", headers={"referer": "http://localhost:5173/"})
+    expect(same_origin.status_code == 200, "a trusted same-origin browser request works without Origin")
+    unidentified = client.get("/api/gemini/key")
+    expect(unidentified.status_code == 403, "a missing origin and referer should be denied")
 
 
 def test_access_tokens_only_verify_as_hs256(monkeypatch):

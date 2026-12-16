@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { joinApiUrl } from '@/lib/urls';
 import { Upload, File, Image as ImageIcon, Video, FileText, X } from 'lucide-react';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) => {
+const FileUploadPanel = ({
+    isOpen,
+    onClose,
+    onFileProcess,
+    initialFiles = [],
+    backendUrl = '',
+}) => {
     const [files, setFiles] = useState([]);
     const [isProcessing, setIsProcessing] = useState(false);
     const [results, setResults] = useState([]);
@@ -72,17 +79,22 @@ const FileUploadPanel = ({ isOpen, onClose, onFileProcess, initialFiles = [] }) 
                     endpoint = '/api/documents/extract';
                 }
 
-                const response = await fetch(endpoint, {
+                const response = await fetch(joinApiUrl(backendUrl, endpoint), {
                     method: 'POST',
                     body: formData,
                 });
 
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) {
+                const data = await response.json().catch(() => null);
+                if (!response.ok || !data || data.success === false) {
                     nextResults.push({
                         fileName: file.name,
                         fileType: file.type,
-                        error: data.detail || data.error || `Upload failed (${response.status})`,
+                        error:
+                            typeof data?.detail === 'string'
+                                ? data.detail
+                                : typeof data?.error === 'string'
+                                  ? data.error
+                                  : `Upload failed (${response.status})`,
                         success: false,
                     });
                     continue;

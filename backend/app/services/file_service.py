@@ -96,7 +96,7 @@ def public_file_record(record: dict | None) -> dict:
     """Remove the server path before a file record is returned to a client."""
     if not record:
         return {}
-    return {key: value for key, value in record.items() if key != "path"}
+    return {key: record[key] for key in ("id", "filename", "content_type", "size", "extracted_text") if key in record}
 
 
 class FileService:
@@ -107,20 +107,33 @@ class FileService:
         if file_ext not in ALLOWED_EXTENSIONS:
             raise UploadRejected("type")
 
-        content = await read_limited(file, MAX_UPLOAD_BYTES)
         file_id = str(uuid.uuid4())
         filename = f"{file_id}{file_ext}"
         file_path = UPLOAD_DIR / filename
 
-        async with aiofiles.open(file_path, "wb") as out_file:
-            await out_file.write(content)
+        size = 0
+        try:
+            async with aiofiles.open(file_path, "wb") as out_file:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_UPLOAD_BYTES:
+                        raise UploadRejected("size")
+                    await out_file.write(chunk)
+                if not size:
+                    raise UploadRejected("empty")
+        except BaseException:
+            file_path.unlink(missing_ok=True)
+            raise
 
         return {
             "id": file_id,
             "filename": original_name,
             "path": str(file_path),
             "content_type": safe_mime(file.content_type, "application/octet-stream"),
-            "size": len(content),
+            "size": size,
         }
 
     async def extract_text(self, file_path: str, content_type: str) -> str:

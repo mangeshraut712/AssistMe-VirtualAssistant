@@ -3,6 +3,7 @@
 import logging
 import os
 import tempfile
+import threading
 from typing import Any, Dict, Optional
 
 try:
@@ -26,6 +27,7 @@ class WhisperService:
         """
         self.model_size = model_size
         self.model: Any | None = None
+        self._load_lock = threading.Lock()
         self._is_loading = False
 
     def _require_model(self) -> Any:
@@ -36,6 +38,10 @@ class WhisperService:
         return model
 
     def _load_model(self):
+        with self._load_lock:
+            self._load_model_locked()
+
+    def _load_model_locked(self):
         """Load the model if not already loaded."""
         if self.model:
             return

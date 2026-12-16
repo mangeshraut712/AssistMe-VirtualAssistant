@@ -130,13 +130,15 @@ def test_gemini_key_origin_and_env_guards(monkeypatch):
 
     # 2. Allowed / same-origin without GOOGLE_API_KEY returns 503
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    missing = client.get("/api/gemini/key")
+    denied = client.get("/api/gemini/key")
+    expect(denied.status_code == 403, "missing browser origin returns 403")
+    missing = client.get("/api/gemini/key", headers={"origin": "http://localhost:5173"})
     expect(missing.status_code == 503, "missing key returns 503")
     expect("not configured" in missing.json()["detail"], "helpful detail")
 
     # 3. Allowed with GOOGLE_API_KEY returns 200 with apiKey
     monkeypatch.setenv("GOOGLE_API_KEY", "test-google-key-12345")
-    success = client.get("/api/gemini/key")
+    success = client.get("/api/gemini/key", headers={"referer": "http://localhost:5173/"})
     expect(success.status_code == 200, "configured key returns 200")
     expect(success.json().get("apiKey") == "test-google-key-12345", "apiKey matches")
 

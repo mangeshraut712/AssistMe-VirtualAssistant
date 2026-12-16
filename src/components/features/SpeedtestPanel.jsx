@@ -337,6 +337,7 @@ const MetricCard = ({ icon: Icon, label, value, unit, subtext, color, trend }) =
 
 const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     // --- State Management ---
+    const [testError, setTestError] = useState('');
     const [status, setStatus] = useState('idle'); // idle, pinging, download, upload, complete
 
     const [progress, setProgress] = useState(0);
@@ -363,6 +364,8 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         country: '...',
         ipv: 'IPv4',
         asn: '...',
+        lat: null,
+        lon: null,
     });
     const [serverInfo] = useState({ city: 'Optimant', country: 'Global', dist: 0 });
 
@@ -426,10 +429,11 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         if (isOpen) setHistory(getHistory());
     }
 
-    const generateAIAnalysis = data => {
+    const generateConnectionAnalysis = (data, runId) => {
         setIsGeneratingAI(true);
-        // Realistic analysis logic that sounds like AI
+        // Classify the measured values using local thresholds.
         setTimeout(() => {
+            if (runRef.current !== runId || stopRef.current) return;
             const down = data.down;
             const ping = data.ping;
             const jitter = data.jitter;
@@ -439,8 +443,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             let rating = '';
 
             if (down > 150 && ping < 20) {
-                insight =
-                    'Your connection is exceptional, performing in the top 5% of global consumer networks.';
+                insight = 'This test measured high download throughput and low latency.';
                 recommendation =
                     'Ideal for competitive gaming, 4K multi-stream hosting, and large-scale cloud operations.';
                 rating = 'Tier 1 - Ultra Performance';
@@ -485,6 +488,9 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         if (status !== 'idle' && status !== 'complete') return;
 
         // Reset State
+        setTestError('');
+        setAiAnalysis(null);
+        setIsGeneratingAI(false);
         setStatus('pinging');
         setProgress(0);
         stopRef.current = false;
@@ -512,11 +518,16 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         // 1. Real Latency Test (RTT to Backend)
         const pings = [];
         let jitterVal = 0;
+        let pingAttempts = 0;
+        let pingFailures = 0;
         for (let i = 0; i < 20; i++) {
             if (cancelled()) break;
             const start = performance.now();
             try {
-                await fetch(`${baseUrl}/api/speedtest/ping`, { cache: 'no-store' });
+                pingAttempts += 1;
+                const ping = await fetch(`${baseUrl}/api/speedtest/ping`, { cache: 'no-store' });
+                if (cancelled()) return;
+                if (!ping.ok) throw new Error(`Ping failed (${ping.status})`);
                 const end = performance.now();
                 const rtt = end - start;
                 pings.push(rtt);
@@ -539,8 +550,12 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                     pingMin: Math.min(...pings),
                     pingMax: Math.max(...pings),
                     jitter: jitterVal,
+                    loss: Math.round((pingFailures / pingAttempts) * 100),
                 }));
             } catch (e) {
+                if (cancelled()) return;
+                pingFailures += 1;
+                setMetrics(m => ({ ...m, loss: Math.round((pingFailures / pingAttempts) * 100) }));
                 console.error('Latency check failed', e);
             }
             setProgress(Math.round((i / 20) * 15));
@@ -560,7 +575,8 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             const response = await fetch(`${baseUrl}/api/speedtest/download?size=26214400`, {
                 cache: 'no-store',
             });
-            if (!response.body) throw new Error('No body');
+            if (!response.ok || !response.body)
+                {throw new Error(`Download failed (${response.status})`);}
 
             const reader = response.body.getReader();
 
@@ -590,12 +606,16 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                     fetch(`${baseUrl}/api/speedtest/ping`, {
                         method: 'HEAD',
                         cache: 'no-store',
-                    }).then(() => {
-                        dlPings.push(performance.now() - pStart);
-                    });
+                    })
+                        .then(response => {
+                            if (response.ok && !cancelled())
+                                {dlPings.push(performance.now() - pStart);}
+                        })
+                        .catch(() => {});
                 }
             }
         } catch (e) {
+            downloadedBytes = 0;
             console.error('Download test failed', e);
         }
         const dlEndTime = performance.now();
@@ -641,15 +661,26 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                             fetch(`${baseUrl}/api/speedtest/ping`, {
                                 method: 'HEAD',
                                 cache: 'no-store',
-                            }).then(() => {
-                                ulPings.push(performance.now() - pStart);
-                            });
+                            })
+                                .then(response => {
+                                    if (response.ok && !cancelled())
+                                        {ulPings.push(performance.now() - pStart);}
+                                })
+                                .catch(() => {});
                             lastReportTime = now;
                         }
                     }
                 };
 
-                xhr.onload = () => resolve(xhr.response);
+                xhr.onload = () => {
+                    if (xhr.status < 200 || xhr.status >= 300) {
+                        reject(new Error(`Upload failed (${xhr.status})`));
+                        return;
+                    }
+                    const elapsed = (performance.now() - ulStartTime) / 1000;
+                    if (elapsed > 0) uploadMbps = (uploadSize * 8) / (elapsed * 1000000);
+                    resolve(xhr.response);
+                };
                 xhr.onerror = () => reject(new Error('Upload failed'));
                 xhr.onabort = () => resolve();
 
@@ -660,6 +691,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                 xhr.send(uploadBlob);
             });
         } catch (e) {
+            uploadMbps = 0;
             console.error('Upload test failed', e);
         } finally {
             clearInterval(checkStop);
@@ -667,6 +699,15 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         if (cancelled()) return;
         setLatencyData(prev => ({ ...prev, upload: ulPings }));
 
+        if (!pings.length && !downloadedBytes && !uploadMbps) {
+            setStatus('idle');
+            setProgress(0);
+            setTestError('No measurements received. Check your backend URL and try again.');
+            return;
+        }
+        if (!pings.length || !downloadedBytes || !uploadMbps) {
+            setTestError('Partial test. One or more measurements could not be completed.');
+        }
         // 4. Finalize
         setStatus('complete');
         setProgress(100);
@@ -697,6 +738,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         if (bufferbloatScore > 35) grade = 'C';
         if (bufferbloatScore > 70) grade = 'D';
 
+        if (!pings.length || (!dlPings.length && !ulPings.length)) grade = '-';
         setBufferbloat({ grade });
 
         const finalResults = {
@@ -706,12 +748,21 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             up: Math.round(finalUp * 10) / 10,
             ping: Math.round(finalPing),
             jitter: jitterVal,
-            grade: grade,
+            loss: Math.round((pingFailures / pingAttempts) * 100),
+            grade,
         };
 
-        setMetrics(m => ({ ...m, down: finalResults.down, up: finalResults.up }));
+        setMetrics(m => ({
+            ...m,
+            down: finalResults.down,
+            up: finalResults.up,
+            ping: finalResults.ping,
+            jitter: finalResults.jitter,
+            loss: finalResults.loss,
+        }));
         setHistory(saveTest(finalResults));
-        generateAIAnalysis(finalResults);
+        if (pings.length && downloadedBytes && uploadMbps)
+            {generateConnectionAnalysis(finalResults, runId);}
     };
 
     const reset = () => {
@@ -837,6 +888,11 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                 </header>
 
                 <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-6 space-y-3 sm:space-y-4 md:space-y-6">
+                    {testError && (
+                        <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+                            {testError}
+                        </p>
+                    )}
                     {/* Hero Section - Central Gauge */}
                     <GlassCard className="p-6 md:p-8 flex flex-col items-center justify-center relative overflow-hidden min-h-[400px]">
                         <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
@@ -1172,7 +1228,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                             </div>
                         </GlassCard>
 
-                        {/* 3. AI Intelligence Report */}
+                        {/* 3. Connection report */}
                         <AnimatePresence>
                             {(aiAnalysis || isGeneratingAI) && (
                                 <motion.div
@@ -1190,10 +1246,10 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                                 </div>
                                                 <div>
                                                     <h3 className="font-bold text-neutral-900 dark:text-white">
-                                                        AI Intelligence Insights
+                                                        Connection Insights
                                                     </h3>
                                                     <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest">
-                                                        Neural Network Evaluation
+                                                        Rule-based analysis
                                                     </p>
                                                 </div>
                                             </div>
@@ -1252,16 +1308,23 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                         {/* Map */}
                         <GlassCard className="overflow-hidden h-48 sm:h-56 md:h-64 relative group">
                             <div className="absolute inset-0 z-0">
-                                <iframe
-                                    width="100%"
-                                    height="100%"
-                                    frameBorder="0"
-                                    scrolling="no"
-                                    marginHeight="0"
-                                    marginWidth="0"
-                                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${geoInfo.lon - 10},${geoInfo.lat - 10},${geoInfo.lon + 10},${geoInfo.lat + 10}&layer=mapnik&marker=${geoInfo.lat},${geoInfo.lon}`}
-                                    className="grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-700"
-                                />
+                                {Number.isFinite(geoInfo.lat) && Number.isFinite(geoInfo.lon) ? (
+                                    <iframe
+                                        title="Connection location map"
+                                        width="100%"
+                                        height="100%"
+                                        frameBorder="0"
+                                        scrolling="no"
+                                        marginHeight="0"
+                                        marginWidth="0"
+                                        src={`https://www.openstreetmap.org/export/embed.html?bbox=${geoInfo.lon - 10},${geoInfo.lat - 10},${geoInfo.lon + 10},${geoInfo.lat + 10}&layer=mapnik&marker=${geoInfo.lat},${geoInfo.lon}`}
+                                        className="grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-700"
+                                    />
+                                ) : (
+                                    <p className="p-4 text-sm text-muted-foreground">
+                                        Location unavailable
+                                    </p>
+                                )}
                             </div>
                             <div className="absolute inset-0 bg-linear-to-t from-white/90 via-transparent to-transparent dark:from-black/80 pointer-events-none" />
                             <div className="absolute bottom-6 left-6 right-6 z-10 flex justify-between items-end">
@@ -1285,7 +1348,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                             </div>
                         </GlassCard>
 
-                        {/* AI Insights & Diagnostics */}
+                        {/* Insights & Diagnostics */}
                         <GlassCard className="p-6 md:col-span-1 lg:col-span-1 border-indigo-500/20 shadow-indigo-500/5">
                             <div className="flex items-center justify-between mb-6">
                                 <div className="flex items-center gap-2">

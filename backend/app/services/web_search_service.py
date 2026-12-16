@@ -2,7 +2,7 @@
 
 import logging
 import os
-from typing import List, Optional, TypedDict
+from typing import List, NotRequired, Optional, TypedDict
 import aiohttp
 import asyncio
 
@@ -16,6 +16,7 @@ class SearchResult(TypedDict):
     url: str
     content: str
     score: float
+    unavailable: NotRequired[bool]
 
 
 class WebSearchService:
@@ -209,13 +210,18 @@ class WebSearchService:
         return self._fallback_results(query)
 
     def _fallback_results(self, query: str) -> List[SearchResult]:
-        """Fallback results when all search methods fail - use AI's own knowledge."""
-        logger.warning(f"Web search unavailable for '{query}'. AI will use its own knowledge.")
+        """Fallback when all search methods fail — do not invent source-backed claims."""
+        logger.warning("Web search unavailable for '%s'.", query)
         return [{
-            "title": "AI Knowledge Base",
+            "title": "Search Unavailable",
             "url": "",
-            "content": f"Use your extensive training knowledge to write a comprehensive article about: {query}. Include all factual information you know about this topic.",
-            "score": 0.5
+            "content": (
+                f"Web search could not be completed for '{query}'. "
+                "Tell the reader that live sources are unavailable and provide only "
+                "a brief, clearly labeled general overview without fake citations."
+            ),
+            "score": 0.0,
+            "unavailable": True,
         }]
 
     async def stream_answer(
@@ -237,7 +243,6 @@ class WebSearchService:
             if not context_results:
                 context_results = await self.search_web(cleaned_query, max_results=10)
 
-            # AI Knowledge Base is a valid fallback, so don't return an error
             if not context_results:
                 yield "I couldn't find any information about that topic. Please try again later."
                 return
@@ -383,6 +388,15 @@ REMEMBER:
 
 Generate your comprehensive article now:"""
 
+            unavailable = not reference_lines
+            if unavailable:
+                yield "**Live web sources were unavailable for this request.**\n\n"
+                system_prompt = (
+                    "Write a short general overview only. No live sources are available. "
+                    "Do not invent URLs, numbers or citations."
+                )
+                user_prompt = f"Topic: {cleaned_query}"
+
             messages = [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -407,7 +421,7 @@ Generate your comprehensive article now:"""
                         messages=messages,
                         model=try_model,
                         temperature=0.3,  # Lower for more focused, comprehensive output
-                        max_tokens=8000   # Allow for 2500-4000 word articles
+                        max_tokens=800 if unavailable else 8000   # Allow for 2500-4000 word articles
                     )
 
                     async for chunk in stream_generator:

@@ -207,7 +207,7 @@ class AppSettings(BaseSettings):
 
     def _is_production(self) -> bool:
         """Check if running in production mode."""
-        return self.environment == "production"
+        return self.environment == "production" or os.getenv("VERCEL_ENV") == "production"
 
     is_production = computed_field(property(_is_production))
 
@@ -215,7 +215,13 @@ class AppSettings(BaseSettings):
     def validate_production_settings(self) -> "AppSettings":
         """Validate that production has proper configuration."""
         if self.is_production:
-            if not os.getenv("SECRET_KEY", "").strip():
+            insecure = {
+                "dev-secret-key-change-in-production",
+                "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7",
+                "change-me",
+                "secret",
+            }
+            if not os.getenv("SECRET_KEY", "").strip() or self.security.secret_key.strip() in insecure:
                 raise ValueError("Production requires a proper SECRET_KEY")
             if not self.ai.is_configured:
                 # Warning instead of error - can run without AI

@@ -119,7 +119,7 @@ export const imageService = {
      * Generate an image from prompt
      */
     async generate({ prompt, model, width = 1024, height = 1024 }) {
-        const response = await fetch(`${backendUrl}/api/image/generate`, {
+        const response = await fetch(`${backendUrl}/api/images/generate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ prompt, model, width, height }),

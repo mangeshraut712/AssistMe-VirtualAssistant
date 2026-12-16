@@ -9,7 +9,8 @@ from .models import Conversation, User
 from .conversation_access import optional_history_user, required_history_user
 from .database import get_db
 from .ai4bharat import ai4bharat_client
-from .origins import allowed_origins_list, origin_is_allowed, strict_transport_security
+from .middleware import RateLimitContextMiddleware
+from .origins import VERCEL_ORIGIN_PATTERN, allowed_origins_list, origin_is_allowed, strict_transport_security
 from .sampling import resolve_temperature
 from .debug_access import debug_endpoints_allowed
 from .schemas import ChatMessage, TextChatRequest
@@ -164,6 +165,9 @@ async def startup_validation():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Run startup checks, then yield so FastAPI can serve requests."""
+    if not debug_endpoints_allowed():
+        from .config import get_settings
+        get_settings()
     await startup_validation()
     yield
 
@@ -173,9 +177,9 @@ app = FastAPI(
     title="AssistMe API",
     version="v1",
     description="Next-generation AI virtual assistant API",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url="/docs" if debug_endpoints_allowed() else None,
+    redoc_url="/redoc" if debug_endpoints_allowed() else None,
+    openapi_url="/openapi.json" if debug_endpoints_allowed() else None,
     # Performance optimizations for localhost
     swagger_ui_parameters={"deepLinking": True, "displayRequestDuration": True},
     lifespan=lifespan,
@@ -218,6 +222,7 @@ class RequestTimingMiddleware(BaseHTTPMiddleware):
 
 # Add timing middleware
 app.add_middleware(RequestTimingMiddleware)
+app.add_middleware(RateLimitContextMiddleware)
 
 # API Analytics middleware (OpenRouter-only stack)
 API_ANALYTICS_KEY = os.getenv("API_ANALYTICS_KEY", "").strip()
@@ -301,7 +306,7 @@ except Exception as e:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_origin_regex=r"https://assist-me-virtual-assistant(-[a-z0-9]+)?\.vercel\.app",
+    allow_origin_regex=VERCEL_ORIGIN_PATTERN.pattern,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"],
     allow_headers=[
@@ -311,6 +316,7 @@ app.add_middleware(
         "Content-Type",
         "Authorization",
         "X-Requested-With",
+        "X-Admin-Token",
     ],
     expose_headers=["*"],
     max_age=3600,  # 1 hour
@@ -820,7 +826,7 @@ Use this information to provide accurate and contextual responses. If the inform
 
 @app.post("/api/chat")
 async def chat_text(
-    request: TextChatRequest, db: Optional[SessionType] = Depends(get_db),
+    request: TextChatRequest, http_request: Request, db: Optional[SessionType] = Depends(get_db),
     user: Optional[User] = Depends(optional_history_user),
 ):
     logging.info(
@@ -828,7 +834,7 @@ async def chat_text(
     )
 
     # Rate limiting check
-    rate_limit_ok, rate_limit_msg = await rate_limit_service.check_rate_limit()
+    rate_limit_ok, rate_limit_msg = await rate_limit_service.check_rate_limit(http_request.state.client_id)
     if not rate_limit_ok:
         return JSONResponse(
             content={"error": f"Rate limit exceeded: {rate_limit_msg}"},
@@ -928,7 +934,7 @@ async def chat_text(
             stream=False,
         )
         # Record usage for rate limiting
-        await rate_limit_service.record_request(model, result.get("tokens", 0))
+        await rate_limit_service.record_request(model, result.get("tokens", 0), http_request.state.client_id)
     except Exception as e:
         logging.error(f"Chat completion error: {e}")
         return JSONResponse(content={"error": "Request failed"}, status_code=502)
@@ -971,7 +977,7 @@ async def chat_text(
 
 @app.post("/api/chat/stream")
 async def chat_text_stream(
-    request: TextChatRequest, db: Optional[SessionType] = Depends(get_db),
+    request: TextChatRequest, http_request: Request, db: Optional[SessionType] = Depends(get_db),
     user: Optional[User] = Depends(optional_history_user),
 ):
     logging.info(
@@ -980,7 +986,7 @@ async def chat_text_stream(
     )
 
     # Same rate-limit and credit gates as /api/chat.
-    rate_limit_ok, rate_limit_msg = await rate_limit_service.check_rate_limit()
+    rate_limit_ok, rate_limit_msg = await rate_limit_service.check_rate_limit(http_request.state.client_id)
     if not rate_limit_ok:
         return JSONResponse(
             content={"error": f"Rate limit exceeded: {rate_limit_msg}"},
@@ -1073,7 +1079,7 @@ async def chat_text_stream(
             len(final_text.split()) if final_text else 0
         )
         # Record usage for rate limiting, as /api/chat does.
-        await rate_limit_service.record_request(usage_model, final_tokens_value)
+        await rate_limit_service.record_request(usage_model, final_tokens_value, http_request.state.client_id)
 
         yield _sse_event(
             "done",
@@ -1505,7 +1511,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={
             "success": False,
             "error": "Internal server error",
-            "detail": str(exc) if os.getenv("DEBUG", "false").lower() == "true" else None,
+            "detail": str(exc) if debug_endpoints_allowed() and os.getenv("DEBUG", "false").lower() == "true" else None,
             "request_id": request_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         },

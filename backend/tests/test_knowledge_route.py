@@ -9,12 +9,13 @@ from tests.support import expect
 
 
 @pytest.fixture(name="client_and_modules")
-def knowledge_client_fixture():
+def knowledge_client_fixture(monkeypatch):
     """Provide a TestClient with knowledge router and access to mocked services."""
     knowledge_module = importlib.import_module("app.routes.knowledge")
     app = FastAPI()
     app.include_router(knowledge_module.router)
-    client = TestClient(app)
+    monkeypatch.setenv("ADMIN_API_TOKEN", "local-fixture")
+    client = TestClient(app, headers={"X-Admin-Token": "local-fixture"})
     return client, knowledge_module
 
 
@@ -276,3 +277,10 @@ def test_invalid_local_distances_do_not_break_or_overweight_search(client_and_mo
     )
     assert response.status_code == 200
     assert response.json()['results'] == [{'text': 'Exact', 'score': 1.0, 'source': 'local'}]
+
+def test_ingest_requires_configured_admin(client_and_modules, monkeypatch):
+    client, _ = client_and_modules
+    monkeypatch.delenv("ADMIN_API_TOKEN")
+    assert client.post("/api/knowledge/ingest", json={"documents": ["Example"]}).status_code == 403
+    monkeypatch.setenv("ADMIN_API_TOKEN", "different-fixture")
+    assert client.post("/api/knowledge/ingest", json={"documents": ["Example"]}).status_code == 401

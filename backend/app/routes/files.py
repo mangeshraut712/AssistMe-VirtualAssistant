@@ -1,6 +1,7 @@
 from fastapi import APIRouter, File, UploadFile, HTTPException
 from typing import List
 
+from ..core.errors import public_http_error
 from ..services.file_service import (
     UploadRejected,
     file_service,
@@ -31,7 +32,7 @@ async def upload_file(file: UploadFile = File(...)):
     except HTTPException:
         raise
     except _REQUEST_FAILURES as exc:
-        raise HTTPException(status_code=500, detail="Request failed") from exc
+        raise public_http_error(500, "Request failed", exc) from exc
 
 
 @router.post("/upload-multiple")

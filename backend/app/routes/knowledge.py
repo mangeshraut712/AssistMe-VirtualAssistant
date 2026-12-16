@@ -3,14 +3,23 @@
 import json
 import logging
 import math
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
 from ..knowledge_schema import GrokipediaRequest, IngestRequest, SearchRequest
-from ..services.embedding_service import embedding_service
 from ..services.web_search_service import web_search_service
+
+if TYPE_CHECKING:
+    from ..services.embedding_service import EmbeddingService
+
+try:
+    from ..services.embedding_service import embedding_service as _embedding_service
+except ImportError:
+    embedding_service: "EmbeddingService | None" = None
+else:
+    embedding_service = _embedding_service
 
 router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
 logger = logging.getLogger(__name__)
@@ -25,15 +34,45 @@ class KnowledgeSearchResult(TypedDict, total=False):
     url: str
 
 
+def _require_embedding_service() -> "EmbeddingService":
+    if embedding_service is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Knowledge base embeddings unavailable (ML dependencies not installed).",
+        )
+    return embedding_service
+
+
+def _require_admin(x_admin_token: str | None, authorization: str | None) -> None:
+    import os
+
+    admin_token = (os.getenv("ADMIN_API_TOKEN") or "").strip()
+    if not admin_token:
+        raise HTTPException(
+            status_code=403,
+            detail="Knowledge ingest is disabled unless ADMIN_API_TOKEN is configured.",
+        )
+    bearer = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
+    provided = (x_admin_token or bearer or "").strip()
+    if provided != admin_token:
+        raise HTTPException(status_code=401, detail="Admin token required")
+
+
 @router.post("/ingest")
-async def ingest_documents(request: IngestRequest):
-    """Ingest documents into the knowledge base."""
+async def ingest_documents(
+    request: IngestRequest,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    authorization: str | None = Header(default=None),
+):
+    """Ingest documents into the knowledge base (admin-gated)."""
+    _require_admin(x_admin_token, authorization)
+    service = _require_embedding_service()
     valid_documents = [doc.strip() for doc in request.documents if doc and doc.strip()]
     if not valid_documents:
         raise HTTPException(status_code=400, detail="No non-empty documents provided")
 
     try:
-        await embedding_service.build_index(valid_documents)
+        await service.build_index(valid_documents)
 
         return {
             "success": True,
@@ -64,7 +103,7 @@ async def search_knowledge(request: SearchRequest):
         results: list[KnowledgeSearchResult] = []
 
         # First, search local knowledge base if available
-        if embedding_service.index:
+        if embedding_service and embedding_service.index:
             local_results = await embedding_service.search(query, request.top_k)
             # FAISS IndexFlatL2 returns smaller-is-better squared distances.
             # Convert to a bounded affinity before the higher-is-better merge.
@@ -91,7 +130,7 @@ async def search_knowledge(request: SearchRequest):
                     "source": "web",
                     "url": r.get("url", "")
                 }
-                for r in web_results
+                for r in web_results if not r.get("unavailable")
             ])
 
         # Sort by score and limit results
@@ -184,7 +223,7 @@ async def grokipedia_search(request: GrokipediaRequest):
 @router.get("/stats")
 async def knowledge_stats():
     """Return knowledge base stats."""
-    count = len(embedding_service.documents) if embedding_service.documents else 0
+    count = len(embedding_service.documents) if embedding_service and embedding_service.documents else 0
     return {
         "success": True,
         "documents": count,

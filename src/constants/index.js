@@ -22,7 +22,7 @@ export const API_ENDPOINTS = {
     BACKEND_URL: import.meta.env.VITE_BACKEND_URL || 'http://localhost:8001',
     CHAT: '/api/chat',
     CHAT_STREAM: '/api/chat/stream',
-    IMAGE_GENERATE: '/api/image/generate',
+    IMAGE_GENERATE: '/api/images/generate',
     KNOWLEDGE: '/api/knowledge',
     SPEEDTEST: '/api/speedtest',
     TTS: '/api/tts',

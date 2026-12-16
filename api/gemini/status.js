@@ -1,54 +1,40 @@
 /**
- * Vercel Edge Function: Gemini Status Check
- * 
- * Checks if the Gemini API is available and configured.
- * 
- * Endpoint: GET /api/gemini/status
+ * Gemini Status Check — does not expose secrets.
  */
+
+import { getTrustedOrigin, corsHeaders } from '../_lib/security.js';
 
 export const config = {
     runtime: 'edge',
 };
 
 export default async function handler(req) {
-    const corsHeaders = {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
-        'Cache-Control': 'no-store, max-age=0',
-    };
+    const allowedOrigin = getTrustedOrigin(req);
+    const headers = corsHeaders(allowedOrigin, 'GET, OPTIONS');
 
     if (req.method === 'OPTIONS') {
-        return new Response(null, {
-            status: 204,
-            headers: corsHeaders
+        return new Response(null, { status: 204, headers });
+    }
+
+    if (req.method !== 'GET') {
+        return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+            status: 405,
+            headers: { ...headers, 'Content-Type': 'application/json' },
         });
     }
 
-    const apiKey = process.env.GOOGLE_API_KEY;
+    const available = Boolean(process.env.GOOGLE_API_KEY);
 
-    if (!apiKey) {
-        return new Response(JSON.stringify({
-            available: false,
-            reason: 'API key not configured',
-            message: 'Please add GOOGLE_API_KEY to Vercel Environment Variables'
-        }), {
-            status: 200,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-    }
-
-    // Quick validation check - API key exists
     return new Response(JSON.stringify({
-        available: true,
+        available,
         model: 'gemini-2.5-flash-native-audio-dialog',
         features: {
             liveAPI: true,
             nativeAudio: true,
-            bidirectional: true
-        }
+            bidirectional: true,
+        },
     }), {
         status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
     });
 }

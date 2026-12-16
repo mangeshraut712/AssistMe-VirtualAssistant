@@ -33,7 +33,7 @@ describe('SpeedtestPanel', () => {
                         }),
                     };
                 }
-                return { json: async () => ({}) };
+                return { ok: true, json: async () => ({}) };
             })
         );
     });
@@ -89,7 +89,7 @@ describe('SpeedtestPanel test run', () => {
     let clock;
     let release;
 
-    const installRun = ({ holdDownload = false } = {}) => {
+    const installRun = ({ holdDownload = false, offline = false, lostPings = 0 } = {}) => {
         clock = 0;
         let pingCount = 0;
         release = () => {};
@@ -101,10 +101,12 @@ describe('SpeedtestPanel test run', () => {
                 if (href.includes('ipapi.co')) {
                     return { json: async () => ({ ip: '203.0.113.10', city: 'Test City' }) };
                 }
+                if (offline) return { ok: false, status: 503 };
                 if (href.includes('/api/speedtest/download')) {
                     let sent = false;
                     const gate = holdDownload ? new Promise(resolve => (release = resolve)) : null;
                     return {
+                        ok: true,
                         body: {
                             getReader: () => ({
                                 read: async () => {
@@ -119,15 +121,20 @@ describe('SpeedtestPanel test run', () => {
                     };
                 }
                 if (href.includes('/api/speedtest/ping') && init?.method !== 'HEAD') {
+                    if (pingCount < lostPings) {
+                        pingCount += 1;
+                        return { ok: false, status: 503 };
+                    }
                     clock += pingCount++ % 2 === 0 ? 10 : 30;
-                    return { json: async () => ({}) };
+                    return { ok: true, json: async () => ({}) };
                 }
-                return { json: async () => ({}) };
+                return { ok: true, json: async () => ({}) };
             })
         );
         class FakeXhr {
             constructor() {
                 this.upload = {};
+                this.status = offline ? 503 : 200;
             }
             open() {}
             abort() {
@@ -173,6 +180,26 @@ describe('SpeedtestPanel test run', () => {
         expect(saved.ping).toBe(20);
         expect(saved.jitter).toBe(20);
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('reports failed latency probes and labels the local analysis honestly', async () => {
+        installRun({ lostPings: 2 });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const [saved] = JSON.parse(localStorage.getItem('speedtest_v8'));
+        expect(saved.loss).toBe(10);
+        expect(screen.getByText('Rule-based analysis')).toBeTruthy();
+    });
+
+    it('does not save a result when the server rejects every phase', async () => {
+        installRun({ offline: true });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        expect(localStorage.getItem('speedtest_v8')).toBeNull();
+        expect(screen.getByRole('alert').textContent).toContain('No measurements');
+        expect(screen.getByText('START')).toBeTruthy();
     });
 
     it('does not save a result when the run is stopped', async () => {

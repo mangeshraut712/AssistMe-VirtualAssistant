@@ -5,7 +5,8 @@
  * Uses Vercel AI SDK for streaming
  */
 
-import { resolveAllowedOrigin } from './cors.js';
+import { guardApiRequest } from './_lib/security.js';
+export { getClientIp } from './_lib/security.js';
 
 export const config = {
     runtime: 'edge',
@@ -34,11 +35,6 @@ function isCreditError(status, bodyText) {
     return t.includes('insufficient') || t.includes('negative') || t.includes('credit') && (t.includes('balance') || t.includes('limit'));
 }
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 30;
-const _rateLimitState = new Map();
-
-
 export function resolveChatMaxTokens(value, fallback = 2048, max = 128000) {
     const n = typeof value === 'number' ? value : Number(value);
     if (!Number.isFinite(n)) return fallback;
@@ -56,36 +52,6 @@ export function resolveChatTemperature(value, fallback = 0.7) {
     else return fallback;
     if (!Number.isFinite(n)) return fallback;
     return Math.min(2, Math.max(0, n));
-}
-
-export function getClientIp(headers) {
-    const forwarded = headers.get('x-forwarded-for');
-    if (forwarded) {
-        const parts = forwarded.split(',').map((part) => part.trim()).filter(Boolean);
-        if (parts.length > 0) {
-            return parts[parts.length - 1];
-        }
-    }
-    const realIp = headers.get('x-real-ip');
-    if (realIp) return realIp.trim();
-    return 'unknown';
-}
-
-function checkRateLimit(ip) {
-    const now = Date.now();
-    const key = ip || 'unknown';
-    const entry = _rateLimitState.get(key);
-    if (!entry || entry.resetAt <= now) {
-        const next = { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS };
-        _rateLimitState.set(key, next);
-        return { allowed: true, remaining: RATE_LIMIT_MAX - 1, resetAt: next.resetAt };
-    }
-    if (entry.count >= RATE_LIMIT_MAX) {
-        return { allowed: false, remaining: 0, resetAt: entry.resetAt };
-    }
-    entry.count += 1;
-    _rateLimitState.set(key, entry);
-    return { allowed: true, remaining: Math.max(0, RATE_LIMIT_MAX - entry.count), resetAt: entry.resetAt };
 }
 
 function uniqueStrings(values) {
@@ -112,46 +78,9 @@ export default async function handler(req) {
     // Determine if this is a text (non-streaming) or stream request
     const isTextEndpoint = path.includes('/text');
 
-    const allowedOrigin = resolveAllowedOrigin(req.headers.get('origin'));
-    const corsBaseHeaders = {
-        'Vary': 'Origin',
-        ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
-    };
-
-    // Handle CORS preflight
-    if (req.method === 'OPTIONS') {
-        return new Response(null, {
-            status: 204,
-            headers: {
-                ...corsBaseHeaders,
-                'Access-Control-Allow-Methods': 'POST, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-                'Access-Control-Max-Age': '86400',
-            },
-        });
-    }
-
-    if (req.method !== 'POST') {
-        return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-            status: 405,
-            headers: { ...corsBaseHeaders, 'Content-Type': 'application/json' },
-        });
-    }
-
-    // Rate limiting
-    const ip = getClientIp(req.headers);
-    const limit = checkRateLimit(ip);
-    if (!limit.allowed) {
-        const retryAfterSeconds = Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000));
-        return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
-            status: 429,
-            headers: {
-                ...corsBaseHeaders,
-                'Content-Type': 'application/json',
-                'Retry-After': String(retryAfterSeconds),
-            },
-        });
-    }
+    const guard = guardApiRequest(req, { rateLimitMax: 30, rateLimitKey: 'chat' });
+    if (guard.blocked) return guard.response;
+    const corsBaseHeaders = guard.headers;
 
     try {
         const body = await req.json();

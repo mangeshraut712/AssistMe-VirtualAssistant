@@ -1,53 +1,33 @@
 /**
- * xAI Status Check Edge Function
- * 
- * Checks if xAI Grok Voice API is available and configured
- * 
- * Endpoint: GET /api/xai/status
+ * xAI Status Check — does not expose secrets.
  */
+
+import { getTrustedOrigin, corsHeaders } from '../_lib/security.js';
 
 export const config = {
     runtime: 'edge',
 };
 
 export default async function handler(req) {
-    const corsHeaders = {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
-        'Cache-Control': 'no-store, max-age=0',
-    };
+    const allowedOrigin = getTrustedOrigin(req);
+    const headers = corsHeaders(allowedOrigin, 'GET, OPTIONS');
 
     if (req.method === 'OPTIONS') {
-        return new Response(null, {
-            status: 204,
-            headers: corsHeaders
-        });
+        return new Response(null, { status: 204, headers });
     }
 
-    const apiKey = process.env.XAI_API_KEY;
-
-    if (!apiKey) {
-        return new Response(JSON.stringify({
-            available: false,
-            reason: 'API key not configured',
-            message: 'Please add XAI_API_KEY to Vercel Environment Variables'
-        }), {
-            status: 200,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    if (req.method !== 'GET') {
+        return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+            status: 405,
+            headers: { ...headers, 'Content-Type': 'application/json' },
         });
     }
 
     return new Response(JSON.stringify({
-        available: true,
+        available: Boolean(process.env.XAI_API_KEY),
         model: 'grok-voice-alpha',
-        features: {
-            realtimeVoice: true,
-            lowLatency: true,
-            naturalConversation: true
-        }
     }), {
         status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
     });
 }

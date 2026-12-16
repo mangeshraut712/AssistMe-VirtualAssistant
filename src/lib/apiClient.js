@@ -1,3 +1,4 @@
+import { localAppHeaders } from '../utils/urlSafety';
 import { joinApiUrl } from './urls';
 
 export { joinApiUrl };
@@ -80,7 +81,7 @@ export function createApiClient({ baseUrl = '' } = {}) {
     } = {}) => {
         const response = await fetch(buildUrl('/api/chat/text'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...localAppHeaders(baseUrl) },
             body: JSON.stringify({
                 messages,
                 model,
@@ -118,7 +119,7 @@ export function createApiClient({ baseUrl = '' } = {}) {
     } = {}) => {
         const response = await fetch(buildUrl('/api/chat/stream'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...localAppHeaders(baseUrl) },
             body: JSON.stringify({
                 messages,
                 model,

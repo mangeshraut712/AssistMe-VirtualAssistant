@@ -91,7 +91,9 @@ def test_fallback_results():
     service = WebSearchService()
     fb = service._fallback_results("Artificial Intelligence")
     assert len(fb) == 1
-    assert fb[0]["title"] == "AI Knowledge Base"
+    assert fb[0]["title"] == "Search Unavailable"
+    assert fb[0]["unavailable"] is True
+    assert not fb[0]["url"]
     assert "Artificial Intelligence" in fb[0]["content"]
 
 

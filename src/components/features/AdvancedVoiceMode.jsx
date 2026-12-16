@@ -27,6 +27,7 @@ import {
     Copy,
     Download,
 } from 'lucide-react';
+import { localAppHeaders } from '@/utils/urlSafety';
 import { joinApiUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
@@ -551,7 +552,9 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             return new Promise((resolve, reject) => {
                 (async () => {
                     try {
-                        const keyResponse = await fetch(joinApiUrl(backendUrl, '/api/gemini/key'));
+                        const keyResponse = await fetch(joinApiUrl(backendUrl, '/api/gemini/key'), {
+                            headers: localAppHeaders(backendUrl),
+                        });
                         if (!keyResponse.ok) throw new Error('Failed to get API key');
                         const { apiKey } = await keyResponse.json();
                         if (!apiKey) throw new Error('API key not configured');
@@ -760,7 +763,10 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                 try {
                     const chatResponse = await fetch(joinApiUrl(backendUrl, '/api/chat'), {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...localAppHeaders(backendUrl),
+                        },
                         signal: controller.signal,
                         body: JSON.stringify({
                             messages: messagesWithSystem,
@@ -807,7 +813,10 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                     const fallbackResponse = await fetch(joinApiUrl(backendUrl, '/api/chat'), {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...localAppHeaders(backendUrl),
+                        },
                         signal: fallbackController.signal,
                         body: JSON.stringify({
                             messages: messagesWithSystem,

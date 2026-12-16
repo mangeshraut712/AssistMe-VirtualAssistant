@@ -32,9 +32,15 @@ describe('API key endpoints', () => {
         );
         expect((await allowed.json()).apiKey).toBe('unit-test-google-key');
 
-        const sameOrigin = await call(geminiKey);
+        const sameOrigin = await geminiKey(
+            new Request('http://localhost:5173/api/gemini/key', {
+                headers: { referer: 'http://localhost:5173/' },
+            })
+        );
         expect(sameOrigin.status).toBe(200);
-        expect(sameOrigin.headers.get('access-control-allow-origin')).toBeNull();
+        const unidentified = await call(geminiKey);
+        expect(unidentified.status).toBe(403);
+        expect(unidentified.headers.get('access-control-allow-origin')).toBeNull();
     });
 
     it('does not give the xAI key to an unlisted origin', async () => {

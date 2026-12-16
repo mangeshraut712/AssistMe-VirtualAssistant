@@ -11,6 +11,7 @@
 
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Sun, Moon, Monitor, Globe2, Palette, Server, Check } from 'lucide-react';
+import { isAllowedBackendUrl } from '@/utils/urlSafety';
 import { cn } from '@/lib/utils';
 
 // Animation variants
@@ -251,6 +252,8 @@ const SettingsModal = ({ isOpen, onClose, settings, onSettingsChange }) => {
                             <input
                                 type="text"
                                 aria-label="Backend URL"
+                                aria-invalid={!isAllowedBackendUrl(settings.backendUrl)}
+                                aria-describedby="backend-url-help"
                                 value={settings.backendUrl || ''}
                                 onChange={e => onSettingsChange('backendUrl', e.target.value)}
                                 placeholder="https://your-backend.example.com"
@@ -262,6 +265,11 @@ const SettingsModal = ({ isOpen, onClose, settings, onSettingsChange }) => {
                                 )}
                                 autoComplete="off"
                             />
+                            <p id="backend-url-help" className="mt-2 text-xs text-muted-foreground">
+                                {isAllowedBackendUrl(settings.backendUrl)
+                                    ? 'Use a trusted HTTPS server, localhost or the current origin.'
+                                    : 'Invalid server URL. Remove credentials, query or fragment and use HTTPS or localhost.'}
+                            </p>
                         </SettingCard>
 
                         {/* Version Info */}

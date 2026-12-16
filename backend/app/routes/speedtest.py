@@ -2,6 +2,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 import os
 import time
+from collections import defaultdict
+from threading import Lock
 import logging
 
 router = APIRouter(prefix="/api/speedtest", tags=["Speedtest"])
@@ -13,6 +15,33 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 _CHUNK_SIZE = 256 * 1024
 _STATIC_PROBE_CHUNK = os.urandom(_CHUNK_SIZE)
+
+
+_RATE_WINDOW_S = 60
+_RATE_MAX = 10  # tests per client per minute
+_rate_hits: dict[str, list[float]] = defaultdict(list)
+_rate_lock = Lock()
+
+
+def _client_id(request: Request) -> str:
+    return getattr(request.state, "client_id", None) or (
+        request.client.host if request.client else "unknown"
+    )
+
+
+def _enforce_rate_limit(request: Request) -> None:
+    client_id = f"speedtest:{_client_id(request)}"
+    now = time.monotonic()
+    with _rate_lock:
+        hits = [t for t in _rate_hits[client_id] if now - t < _RATE_WINDOW_S]
+        if len(hits) >= _RATE_MAX:
+            _rate_hits[client_id] = hits
+            raise HTTPException(
+                status_code=429,
+                detail=f"Speedtest rate limit exceeded ({_RATE_MAX}/min). Try again shortly.",
+            )
+        hits.append(now)
+        _rate_hits[client_id] = hits
 
 
 def clamp_download_size(size: int) -> int:
@@ -29,12 +58,13 @@ def clamp_download_size(size: int) -> int:
 
 
 @router.get("/download")
-async def download(size: int = MAX_DOWNLOAD_BYTES):
+async def download(request: Request, size: int = MAX_DOWNLOAD_BYTES):
     """
     Real download test endpoint.
     Returns a stream of random bytes of the specified size.
     Default size is 25MB for accurate high-speed testing.
     """
+    _enforce_rate_limit(request)
     payload_size = clamp_download_size(size)
 
     def generate_random_bytes():
@@ -62,6 +92,7 @@ async def upload(request: Request):
     Real upload test endpoint.
     Consumes the request body and returns the size received.
     """
+    _enforce_rate_limit(request)
     size = 0
     start_time = time.time()
     async for chunk in request.stream():
@@ -84,6 +115,7 @@ async def upload(request: Request):
     }
 
 
+@router.head("/ping")
 @router.get("/ping")
 async def ping():
     """Simple ping for latency measurement."""

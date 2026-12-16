@@ -5,7 +5,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { LOCAL_MODEL, runLocalTool } from './lib/localTools';
-import { isSafeHttpUrl } from './lib/urls';
+import { sanitizeBackendUrl } from './utils/urlSafety';
 import './workspace.css';
 
 const onPages = window.location.hostname.endsWith('.github.io');
@@ -188,7 +188,8 @@ function App() {
     });
 
     const localMode = selectedModel === LOCAL_MODEL;
-    const needsBackend = !localMode && onPages && !isSafeHttpUrl(settings.backendUrl);
+    const backendUrl = sanitizeBackendUrl(settings.backendUrl);
+    const needsBackend = !localMode && !backendUrl && (onPages || Boolean(settings.backendUrl));
     const [systemDark, setSystemDark] = useState(
         () => window.matchMedia('(prefers-color-scheme: dark)').matches
     );
@@ -372,7 +373,7 @@ function App() {
         };
 
         try {
-            const api = createApiClient({ baseUrl: settings.backendUrl });
+            const api = createApiClient({ baseUrl: backendUrl });
             await api.streamChat({
                 // Never include local tool inputs or outputs in a later model request.
                 messages: history
@@ -546,7 +547,7 @@ function App() {
                                     <AdvancedVoiceMode
                                         isOpen={true}
                                         onClose={() => navigate('/')}
-                                        backendUrl={settings.backendUrl}
+                                        backendUrl={backendUrl}
                                     />
                                 </Suspense>
                             }
@@ -558,7 +559,7 @@ function App() {
                                     <GrokipediaPanel
                                         isOpen={true}
                                         onClose={() => navigate('/')}
-                                        backendUrl={settings.backendUrl}
+                                        backendUrl={backendUrl}
                                     />
                                 </Suspense>
                             }
@@ -570,7 +571,7 @@ function App() {
                                     <UnifiedToolsPanel
                                         isOpen={true}
                                         onClose={() => navigate('/')}
-                                        backendUrl={settings.backendUrl}
+                                        backendUrl={backendUrl}
                                     />
                                 </Suspense>
                             }
@@ -582,6 +583,7 @@ function App() {
                                     <FileUploadPanel
                                         isOpen={true}
                                         onClose={() => navigate('/')}
+                                        backendUrl={backendUrl}
                                         initialFiles={pendingUploads}
                                         onFileProcess={results =>
                                             console.log('Files processed:', results)
@@ -597,7 +599,7 @@ function App() {
                                     <SpeedtestPanel
                                         isOpen={true}
                                         onClose={() => navigate('/')}
-                                        backendUrl={settings.backendUrl}
+                                        backendUrl={backendUrl}
                                     />
                                 </Suspense>
                             }
