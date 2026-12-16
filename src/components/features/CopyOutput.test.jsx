@@ -30,4 +30,16 @@ describe('CopyOutput', () => {
         expect(screen.queryByText('Copied')).toBeNull();
         expect(screen.getByRole('button', { name: 'Copy' }).disabled).toBe(false);
     });
+
+    it('keeps focus and manual-copy feedback as a response streams', async () => {
+        copyToClipboard.mockResolvedValueOnce(false);
+        const view = render(<CopyOutput text="first" />);
+        const button = screen.getByRole('button', { name: 'Copy' });
+        button.focus();
+        fireEvent.click(button);
+        await screen.findByText('Copy failed. Select the text to copy it manually.');
+        view.rerender(<CopyOutput text="first chunk" />);
+        expect(document.activeElement).toBe(button);
+        expect(screen.getByText('Copy failed. Select the text to copy it manually.')).toBeTruthy();
+    });
 });
