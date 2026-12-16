@@ -181,6 +181,7 @@ const SettingsModal = ({ isOpen, onClose, settings, onSettingsChange }) => {
                         </div>
                         <motion.button
                             onClick={onClose}
+                            aria-label="Close settings"
                             className={cn(
                                 'rounded-full p-2.5',
                                 'bg-foreground/5 hover:bg-foreground/10 transition-colors'
@@ -249,6 +250,7 @@ const SettingsModal = ({ isOpen, onClose, settings, onSettingsChange }) => {
                         >
                             <input
                                 type="text"
+                                aria-label="Backend URL"
                                 value={settings.backendUrl || ''}
                                 onChange={e => onSettingsChange('backendUrl', e.target.value)}
                                 placeholder="https://your-backend.example.com"

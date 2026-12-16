@@ -3,9 +3,7 @@ import { joinApiUrl } from './urls';
 export { joinApiUrl };
 
 export function createApiClient({ baseUrl = '' } = {}) {
-    const base = String(baseUrl || '').replace(/\/+$/, '');
-
-    const buildUrl = path => joinApiUrl(base, path);
+    const buildUrl = path => joinApiUrl(baseUrl, path);
 
     const parseErrorMessage = payload => {
         if (!payload) return 'Request failed';

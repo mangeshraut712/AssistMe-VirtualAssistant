@@ -1,14 +1,3 @@
-/**
- * Enhanced Sidebar Component with Framer Motion
- * Apple & Japanese Design Aesthetics
- *
- * Features:
- * - Smooth slide animations
- * - Staggered list animations
- * - Hover micro-interactions
- * - Glass morphism effects
- */
-
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -24,11 +13,11 @@ import {
     Edit2,
     Check,
     X,
-    ChevronLeft,
     LayoutGrid,
     Plus,
-    Sparkles,
+    PanelLeftClose,
 } from 'lucide-react';
+import Mark from './Mark';
 import { cn } from '@/lib/utils';
 
 // Animation variants
@@ -113,7 +102,6 @@ const ChatItem = ({
     onCancelEdit,
     onDelete,
     setEditTitle,
-    index,
 }) => {
     const renameButtonRef = useRef(null);
     const restoreRenameFocus = useRef(false);
@@ -185,7 +173,7 @@ const ChatItem = ({
             )}
             layout
         >
-            <div className="flex items-center gap-3 pr-3">
+            <div className="flex items-center gap-1 pr-1">
                 {/* The open control is its own button: a role="button" row would hide the
                     rename and delete buttons nested inside it from assistive technology */}
                 <motion.button
@@ -195,33 +183,14 @@ const ChatItem = ({
                     whileTap={{ scale: 0.99 }}
                     className="flex flex-1 min-w-0 items-center gap-3 px-3 py-3 text-left cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                 >
-                    {/* Icon */}
-                    <div
-                        className={cn(
-                            'flex h-9 w-9 items-center justify-center rounded-xl border transition-colors',
-                            isActive
-                                ? 'border-primary/30 bg-primary/10 text-primary'
-                                : 'border-border/50 bg-background/50'
-                        )}
-                    >
-                        <MessageSquare className="h-4 w-4" />
-                    </div>
-
-                    {/* Title */}
-                    <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">
-                            {chat.title || 'Untitled Chat'}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                            {chat.messageCount
-                                ? `${chat.messageCount} messages`
-                                : `Chat #${index + 1}`}
-                        </p>
-                    </div>
+                    <MessageSquare className="size-4 shrink-0" />
+                    <span className="text-sm font-medium truncate">
+                        {chat.title || 'Untitled Chat'}
+                    </span>
                 </motion.button>
 
                 {/* Actions - visible on hover */}
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <motion.button
                         onClick={e => {
                             e.stopPropagation();
@@ -283,7 +252,11 @@ const Sidebar = ({
     const filteredConversations = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
         if (!term) return conversations;
-        return conversations.filter(chat => (chat.title || '').toLowerCase().includes(term));
+        return conversations.filter(
+            chat =>
+                (chat.title || '').toLowerCase().includes(term) ||
+                chat.messages?.some(message => message.content.toLowerCase().includes(term))
+        );
     }, [searchTerm, conversations]);
 
     useLayoutEffect(() => {
@@ -313,7 +286,7 @@ const Sidebar = ({
     };
 
     const featureLinks = [
-        { icon: ImageIcon, label: 'Imagine', path: '/imagine', badge: 'AI' },
+        { icon: ImageIcon, label: 'Imagine', path: '/imagine' },
         { icon: Mic, label: 'Voice Mode', path: '/voice' },
         { icon: BookOpen, label: 'Grokipedia', path: '/grokipedia' },
         { icon: LayoutGrid, label: 'AI Studio', path: '/ai-studio' },
@@ -341,60 +314,42 @@ const Sidebar = ({
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        className={cn(
-                            'fixed inset-y-0 left-0 w-[85vw] max-w-[320px] md:w-80 lg:w-96',
-                            'bg-background/95 backdrop-blur-xl border-r border-border/50',
-                            'flex flex-col overflow-hidden z-50 shadow-2xl'
-                        )}
+                        className="sidebar fixed inset-y-0 left-0 flex flex-col overflow-hidden z-50 border-r"
+                        onKeyDown={e => {
+                            if (e.key === 'Escape' && editingChatId === null) {
+                                if (searchTerm) setSearchTerm('');
+                                else onClose();
+                            }
+                        }}
                     >
-                        {/* Header */}
-                        <div className="flex items-center justify-between gap-3 px-4 pt-5 pb-4 flex-none safe-area-top">
-                            <motion.div
-                                className="flex items-center gap-3"
-                                initial={{ opacity: 0, y: -10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 0.1 }}
-                            >
-                                <div className="relative">
-                                    <img
-                                        src={`${import.meta.env.BASE_URL}assets/logo.png`}
-                                        alt="AssistMe"
-                                        className="h-10 w-10 rounded-xl shadow-lg object-cover ring-1 ring-black/5 dark:ring-white/10"
-                                    />
-                                    <motion.div
-                                        className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-green-500 rounded-full border-2 border-background"
-                                        animate={{ scale: [1, 1.2, 1] }}
-                                        transition={{ duration: 2, repeat: Infinity }}
-                                    />
-                                </div>
-                                <div>
-                                    <p className="text-lg font-bold tracking-tight">AssistMe</p>
-                                    <p className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                                        <Sparkles className="h-3 w-3" />
-                                        AI Assistant
-                                    </p>
-                                </div>
-                            </motion.div>
-
-                            <motion.button
+                        <div className="flex items-center gap-2 px-5 h-[76px] shrink-0">
+                            <span className="text-primary">
+                                <Mark />
+                            </span>
+                            <span className="text-[21px] tracking-tight font-semibold">
+                                AssistMe
+                            </span>
+                            <button
+                                className="ml-auto p-2 rounded-lg hover:bg-foreground/5 text-muted-foreground"
                                 onClick={onClose}
-                                className="md:hidden p-2.5 rounded-xl bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors"
-                                whileHover={{ scale: 1.05 }}
-                                whileTap={{ scale: 0.95 }}
+                                aria-label="Collapse sidebar"
+                                title="Collapse sidebar"
                             >
-                                <X className="h-5 w-5" />
-                            </motion.button>
+                                <PanelLeftClose size={19} />
+                            </button>
                         </div>
-
                         {/* New Chat & Search */}
                         <div className="px-4 pb-4 space-y-3 flex-none">
                             <motion.button
-                                onClick={onNewChat}
+                                onClick={() => {
+                                    setSearchTerm('');
+                                    onNewChat();
+                                }}
                                 className={cn(
                                     'w-full flex items-center justify-center gap-2.5',
                                     'bg-primary text-primary-foreground rounded-xl px-4 py-3',
-                                    'font-semibold shadow-lg shadow-primary/25',
-                                    'hover:shadow-xl hover:shadow-primary/30 transition-all'
+                                    'font-semibold text-sm',
+                                    'hover:bg-primary/90 transition-all'
                                 )}
                                 whileHover={{ scale: 1.02, y: -2 }}
                                 whileTap={{ scale: 0.98 }}
@@ -412,133 +367,107 @@ const Sidebar = ({
                                     type="search"
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
-                                    placeholder="Search chats..."
+                                    placeholder="Search chats"
                                     aria-label="Search chats"
                                     className={cn(
-                                        'w-full pl-10 pr-4 py-2.5 bg-card border border-border rounded-xl',
+                                        'w-full pl-10 pr-12 py-2.5 bg-card border border-border rounded-xl',
                                         'text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/20',
                                         'placeholder:text-muted-foreground/70 transition-all'
                                     )}
                                     autoComplete="off"
                                 />
+                                {!searchTerm && (
+                                    <kbd className="absolute right-3 top-1/2 -translate-y-1/2 bg-muted rounded px-1.5 text-xs text-muted-foreground hidden md:block">
+                                        {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}K
+                                    </kbd>
+                                )}
                             </div>
                         </div>
 
-                        {/* Features */}
-                        <motion.nav
-                            className="px-3 pb-3 flex-none"
-                            variants={staggerContainer}
-                            initial="hidden"
-                            animate="visible"
+                        <div className="flex-1 overflow-y-auto">
+                            {/* Features */}
+                            <motion.nav
+                                className={cn('px-3 pb-3', searchTerm && 'hidden')}
+                                variants={staggerContainer}
+                                initial="hidden"
+                                animate="visible"
+                            >
+                                <p className="px-3 text-xs font-bold text-muted-foreground/70 mb-2 uppercase tracking-wider">
+                                    Tools
+                                </p>
+                                <div className="space-y-1">
+                                    {featureLinks.map(item => (
+                                        <NavItem
+                                            key={item.path}
+                                            icon={item.icon}
+                                            label={item.label}
+                                            badge={item.badge}
+                                            active={activePath?.startsWith(item.path)}
+                                            onClick={() => onNavigate(item.path)}
+                                        />
+                                    ))}
+                                </div>
+                            </motion.nav>
+
+                            {/* History */}
+                            {conversations.length > 0 && (
+                                <div className="px-3 pt-5 border-t border-border/50">
+                                    <div className="flex items-center justify-between px-3 mb-3">
+                                        <p className="text-xs font-bold text-muted-foreground/70 uppercase tracking-wider">
+                                            History
+                                        </p>
+                                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-foreground/5 text-muted-foreground">
+                                            {filteredConversations.length}
+                                        </span>
+                                    </div>
+
+                                    <motion.div
+                                        className="space-y-2 pb-4"
+                                        variants={staggerContainer}
+                                        initial="hidden"
+                                        animate="visible"
+                                    >
+                                        <AnimatePresence mode="popLayout">
+                                            {filteredConversations.map(chat => (
+                                                <ChatItem
+                                                    key={chat.id}
+                                                    chat={chat}
+
+                                                    isActive={currentChatId === chat.id}
+                                                    isEditing={editingChatId === chat.id}
+                                                    editTitle={editTitle}
+                                                    onSelect={id => {
+                                                        setSearchTerm('');
+                                                        onSelectChat(id);
+                                                    }}
+                                                    onStartEdit={startEditing}
+                                                    onSaveEdit={saveEdit}
+                                                    onCancelEdit={cancelEdit}
+                                                    onDelete={onDeleteChat}
+                                                    setEditTitle={setEditTitle}
+                                                />
+                                            ))}
+                                        </AnimatePresence>
+
+                                        {filteredConversations.length === 0 && (
+                                            <motion.div
+                                                initial={{ opacity: 0 }}
+                                                animate={{ opacity: 1 }}
+                                                className="px-3 py-8 text-center text-sm text-muted-foreground"
+                                            >
+                                                No chats match "{searchTerm}"
+                                            </motion.div>
+                                        )}
+                                    </motion.div>
+                                </div>
+                            )}
+                        </div>
+                        <button
+                            onClick={() => onNavigate('/settings')}
+                            className="flex items-center gap-3 border-t px-6 py-5 text-sm font-medium hover:bg-foreground/5"
                         >
-                            <p className="px-3 text-xs font-bold text-muted-foreground/70 mb-2 uppercase tracking-wider">
-                                Features
-                            </p>
-                            <div className="space-y-1">
-                                {featureLinks.map(item => (
-                                    <NavItem
-                                        key={item.path}
-                                        icon={item.icon}
-                                        label={item.label}
-                                        badge={item.badge}
-                                        active={activePath?.startsWith(item.path)}
-                                        onClick={() => onNavigate(item.path)}
-                                    />
-                                ))}
-                            </div>
-                        </motion.nav>
-
-                        {/* History */}
-                        {conversations.length > 0 && (
-                            <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 border-t border-border/50">
-                                <div className="flex items-center justify-between px-3 mb-3">
-                                    <p className="text-xs font-bold text-muted-foreground/70 uppercase tracking-wider">
-                                        History
-                                    </p>
-                                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-foreground/5 text-muted-foreground">
-                                        {filteredConversations.length}
-                                    </span>
-                                </div>
-
-                                <motion.div
-                                    className="space-y-2 pb-4"
-                                    variants={staggerContainer}
-                                    initial="hidden"
-                                    animate="visible"
-                                >
-                                    <AnimatePresence mode="popLayout">
-                                        {filteredConversations.map((chat, idx) => (
-                                            <ChatItem
-                                                key={chat.id}
-                                                chat={chat}
-                                                index={idx}
-                                                isActive={currentChatId === chat.id}
-                                                isEditing={editingChatId === chat.id}
-                                                editTitle={editTitle}
-                                                onSelect={onSelectChat}
-                                                onStartEdit={startEditing}
-                                                onSaveEdit={saveEdit}
-                                                onCancelEdit={cancelEdit}
-                                                onDelete={onDeleteChat}
-                                                setEditTitle={setEditTitle}
-                                            />
-                                        ))}
-                                    </AnimatePresence>
-
-                                    {filteredConversations.length === 0 && (
-                                        <motion.div
-                                            initial={{ opacity: 0 }}
-                                            animate={{ opacity: 1 }}
-                                            className="px-3 py-8 text-center text-sm text-muted-foreground"
-                                        >
-                                            No chats match "{searchTerm}"
-                                        </motion.div>
-                                    )}
-                                </motion.div>
-                            </div>
-                        )}
-
-                        {/* Footer */}
-                        <motion.div
-                            className="p-4 border-t border-border/50 flex items-center justify-between gap-3 flex-none bg-background/95"
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.2 }}
-                        >
-                            <div className="flex items-center gap-3">
-                                <div className="h-10 w-10 rounded-full bg-linear-to-br from-primary/20 to-primary/10 flex items-center justify-center text-sm font-bold text-primary shadow-inner">
-                                    G
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold">Guest User</p>
-                                    <p className="text-xs text-muted-foreground">Free Plan</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-1">
-                                <motion.button
-                                    onClick={onClose}
-                                    className="p-2.5 rounded-xl hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors hidden md:block"
-                                    whileHover={{ scale: 1.05 }}
-                                    whileTap={{ scale: 0.95 }}
-                                    title="Collapse sidebar"
-                                    aria-label="Collapse sidebar"
-                                    type="button"
-                                >
-                                    <ChevronLeft className="h-5 w-5" />
-                                </motion.button>
-                                <motion.button
-                                    onClick={() => onNavigate('/settings')}
-                                    className="p-2.5 rounded-xl hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors"
-                                    whileHover={{ scale: 1.05, rotate: 90 }}
-                                    whileTap={{ scale: 0.95 }}
-                                    title="Settings"
-                                    aria-label="Settings"
-                                    type="button"
-                                >
-                                    <Settings className="h-5 w-5" />
-                                </motion.button>
-                            </div>
-                        </motion.div>
+                            <Settings size={18} /> Settings
+                        </button>
                     </motion.aside>
                 </>
             )}

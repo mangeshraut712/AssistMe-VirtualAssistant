@@ -15,7 +15,9 @@ export function isSafeHttpUrl(value) {
 }
 
 export function joinApiUrl(baseUrl, path) {
-    const base = String(baseUrl || '').replace(/\/+$/, '');
+    const base = String(baseUrl || '')
+        .trim()
+        .replace(/\/+$/, '');
     const suffix = String(path || '').startsWith('/') ? String(path || '') : `/${path || ''}`;
     return `${base}${suffix}`;
 }
