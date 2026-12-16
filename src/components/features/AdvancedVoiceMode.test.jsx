@@ -83,6 +83,24 @@ describe('AdvancedVoiceMode', () => {
         }
     });
 
+    it('ignores a final transcript and errors delivered after stopping', () => {
+        const recognition = installSpeechRecognition();
+        render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+        clickOrb();
+        clickOrb();
+        const timeout = vi.spyOn(window, 'setTimeout');
+        try {
+            act(() => {
+                recognition.emitFinal('please do not send this');
+                recognition.emitError('no-speech');
+            });
+            expect(timeout).not.toHaveBeenCalledWith(expect.any(Function), 2500);
+            expect(screen.queryByText('No speech detected. Please try again.')).toBeNull();
+        } finally {
+            timeout.mockRestore();
+        }
+    });
+
     it('shows a speech recognition error to the user', () => {
         const recognition = installSpeechRecognition();
         render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
