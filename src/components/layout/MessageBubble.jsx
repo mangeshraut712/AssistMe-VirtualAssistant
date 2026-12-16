@@ -143,12 +143,12 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
                     className={cn(
                         'max-w-[90%] sm:max-w-[85%] px-4 py-3 rounded-2xl',
                         'bg-primary text-primary-foreground',
-                        'shadow-lg shadow-primary/20'
+                        'shadow-sm overflow-hidden'
                     )}
                     whileHover={{ scale: 1.01 }}
                 >
                     <div className="flex items-start gap-2">
-                        <div className="flex-1 text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap wrap-break-word">
+                        <div className="flex-1 min-w-0 text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap wrap-break-word">
                             {message.content}
                         </div>
                     </div>
@@ -200,7 +200,13 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
                             <TypingIndicator />
                         ) : (
                             <div className="prose dark:prose-invert max-w-none text-foreground leading-relaxed">
-                                {renderContent(message.content)}
+                                {metadata.local ? (
+                                    <div className="whitespace-pre-wrap wrap-anywhere">
+                                        {message.content}
+                                    </div>
+                                ) : (
+                                    renderContent(message.content)
+                                )}
                             </div>
                         )}
                     </div>

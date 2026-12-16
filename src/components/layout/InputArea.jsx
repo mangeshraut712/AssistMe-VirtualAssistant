@@ -16,6 +16,7 @@ import {
     AudioLines,
     ArrowUp,
 } from 'lucide-react';
+import { LOCAL_MODEL } from '@/lib/localTools';
 import { cn } from '@/lib/utils';
 
 // File chip animation variants
@@ -43,7 +44,10 @@ const InputArea = ({
     sendMessage,
     onFileUpload,
     onOpenVoiceMode,
-    variant = 'docked',
+    composer,
+    localMode,
+    needsBackend,
+    onSettings,
     models = [],
     selectedModel,
     onModelChange,
@@ -52,10 +56,9 @@ const InputArea = ({
     const [uploadedFiles, setUploadedFiles] = useState([]);
     const [isFocused, setIsFocused] = useState(false);
     const recognitionRef = useRef(null);
-    const textareaRef = useRef(null);
+    const ownRef = useRef(null);
+    const textareaRef = composer || ownRef;
     const silenceTimerRef = useRef(null);
-
-    const isHero = variant === 'hero';
 
     useEffect(() => {
         if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
@@ -98,6 +101,15 @@ const InputArea = ({
                 setIsListening(false);
                 if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
             };
+            const recognition = recognitionRef.current;
+            return () => {
+                clearTimeout(silenceTimerRef.current);
+                recognition.onresult = null;
+                recognition.onend = null;
+                recognition.onerror = null;
+                recognition.onstart = null;
+                recognition.abort?.();
+            };
         }
     }, [setInput]);
 
@@ -108,7 +120,7 @@ const InputArea = ({
             textareaRef.current.style.height =
                 Math.min(textareaRef.current.scrollHeight, 200) + 'px';
         }
-    }, [input]);
+    }, [input, textareaRef]);
 
     const toggleListening = () => {
         if (isListening) {
@@ -137,6 +149,7 @@ const InputArea = ({
     };
 
     const handleSubmit = () => {
+        if (needsBackend || isLoading) return;
         if (input.trim()) {
             sendMessage(input);
             return;
@@ -147,7 +160,7 @@ const InputArea = ({
     };
 
     return (
-        <div className={cn('w-full max-w-4xl mx-auto', isHero ? '' : '')}>
+        <div className="w-full mx-auto">
             {/* Uploaded Files Preview */}
             <AnimatePresence>
                 {uploadedFiles.length > 0 && (
@@ -190,20 +203,7 @@ const InputArea = ({
                 )}
             </AnimatePresence>
 
-            {/* Main Input Shell - Compact ChatGPT Style */}
-            <motion.div
-                className={cn(
-                    'relative flex flex-col rounded-2xl p-3 transition-all duration-300',
-                    'bg-card border',
-                    isFocused
-                        ? 'border-primary/30 shadow-md shadow-primary/5 ring-1 ring-primary/10'
-                        : 'border-border/50 hover:border-border'
-                )}
-                animate={{
-                    scale: isFocused ? 1.005 : 1,
-                }}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            >
+            <div className={cn('composer', isFocused && 'composer-focused')}>
                 {/* Listening Indicator */}
                 <AnimatePresence>
                     {isListening && (
@@ -239,29 +239,31 @@ const InputArea = ({
                                 handleSubmit();
                             }
                         }}
-                        placeholder="Message AssistMe..."
+                        placeholder={
+                            localMode ? 'Pick a tool or paste your text…' : 'Message AssistMe…'
+                        }
                         aria-label="Message"
                         className={cn(
                             'w-full bg-transparent focus:outline-hidden resize-none',
-                            'text-sm leading-relaxed',
+                            'text-base leading-relaxed',
                             'placeholder:text-muted-foreground/60'
                         )}
                         disabled={isLoading}
                         rows={1}
-                        style={{ minHeight: '24px', maxHeight: '150px' }}
+                        style={{ minHeight: '42px', maxHeight: 'min(140px, 25dvh)' }}
                         autoComplete="off"
                     />
                 </div>
 
                 {/* Bottom Row: Actions - Compact */}
-                <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/20">
+                <div className="flex items-center justify-between mt-2">
                     {/* Left: File Upload & Model Selector */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center min-w-0 gap-1">
                         {/* File Upload */}
                         <motion.label
                             aria-label="Attach files"
                             className={cn(
-                                'p-2 rounded-xl cursor-pointer transition-colors',
+                                'p-2 rounded-xl cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-primary',
                                 'text-muted-foreground hover:text-foreground',
                                 'hover:bg-foreground/5'
                             )}
@@ -272,17 +274,18 @@ const InputArea = ({
                             <input
                                 id="file-upload"
                                 name="file-upload"
+                                aria-label="Attach files"
                                 type="file"
                                 multiple
                                 onChange={handleFileUpload}
-                                className="hidden"
+                                className="sr-only"
                                 accept=".txt,.pdf,.doc,.docx,.md"
                             />
                         </motion.label>
 
                         {/* Model Selector */}
                         {models.length > 0 && (
-                            <div className="relative flex items-center">
+                            <div className="relative flex items-center min-w-0">
                                 <Sparkles className="absolute left-2.5 h-3.5 w-3.5 text-primary pointer-events-none" />
                                 <select
                                     value={selectedModel}
@@ -293,9 +296,13 @@ const InputArea = ({
                                         'pl-8 pr-7 py-1.5 rounded-xl',
                                         'text-xs font-medium transition-colors',
                                         'cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-primary/20',
-                                        'max-w-[120px] sm:max-w-[140px] truncate'
+                                        localMode ? 'w-[136px]' : 'w-[185px]',
+                                        'min-w-0 truncate'
                                     )}
                                 >
+                                    {models.some(m => m.id === LOCAL_MODEL) && (
+                                        <option value={LOCAL_MODEL}>Local tools</option>
+                                    )}
                                     <optgroup label="Free Models">
                                         {models
                                             .filter(m => m.free)
@@ -304,6 +311,7 @@ const InputArea = ({
                                                     {m.name
                                                         .replace(' (Free)', '')
                                                         .replace('Google: ', '')
+                                                        .replace('xAI: ', '')
                                                         .replace('Meta ', '')
                                                         .replace('NVIDIA ', '')}
                                                 </option>
@@ -311,7 +319,7 @@ const InputArea = ({
                                     </optgroup>
                                     <optgroup label="Premium Models">
                                         {models
-                                            .filter(m => !m.free)
+                                            .filter(m => !m.free && m.id !== LOCAL_MODEL)
                                             .map(m => (
                                                 <option key={m.id} value={m.id}>
                                                     {m.name}
@@ -325,7 +333,7 @@ const InputArea = ({
                     </div>
 
                     {/* Right: Voice & Send */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center shrink-0 sm:gap-1">
                         {/* Voice Mode - Larger touch target on mobile */}
                         <motion.button
                             onClick={onOpenVoiceMode}
@@ -369,13 +377,14 @@ const InputArea = ({
                         {/* Send Button - Larger on mobile */}
                         <motion.button
                             onClick={handleSubmit}
-                            disabled={isLoading || (!input.trim() && uploadedFiles.length === 0)}
+                            disabled={
+                                isLoading ||
+                                needsBackend ||
+                                (!input.trim() && uploadedFiles.length === 0)
+                            }
                             className={cn(
-                                'h-11 w-11 sm:h-10 sm:w-10 flex items-center justify-center rounded-xl transition-all',
-                                'min-w-[44px] min-h-[44px]',
-                                input.trim() || uploadedFiles.length > 0
-                                    ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl'
-                                    : 'bg-muted text-muted-foreground cursor-not-allowed'
+                                'size-11 flex items-center justify-center rounded-full transition-all ml-1',
+                                'bg-primary text-primary-foreground hover:shadow-md disabled:opacity-55 disabled:cursor-not-allowed'
                             )}
                             type="button"
                             aria-label="Send message"
@@ -395,20 +404,16 @@ const InputArea = ({
                         </motion.button>
                     </div>
                 </div>
-            </motion.div>
-
-            {/* Hint Text - Compact, hidden on mobile */}
-            <p className="hidden sm:block text-center text-[10px] text-muted-foreground/50 mt-2 pb-safe">
-                Press{' '}
-                <kbd className="px-1 py-0.5 rounded bg-foreground/5 font-mono text-[9px]">
-                    Enter
-                </kbd>{' '}
-                to send,{' '}
-                <kbd className="px-1 py-0.5 rounded bg-foreground/5 font-mono text-[9px]">
-                    Shift+Enter
-                </kbd>{' '}
-                for new line
-            </p>
+            </div>
+            {needsBackend && (
+                <p role="status" className="mt-3 text-sm text-center">
+                    AI replies need a backend.{' '}
+                    <button className="text-primary font-semibold underline" onClick={onSettings}>
+                        Open Settings
+                    </button>{' '}
+                    or select Local tools.
+                </p>
+            )}
         </div>
     );
 };

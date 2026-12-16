@@ -1,0 +1,206 @@
+html:root {
+    --background: 47 45% 97%;
+    --foreground: 168 34% 15%;
+    --muted: 152 17% 92%;
+    --muted-foreground: 162 12% 36%;
+    --card: 0 0% 100%;
+    --primary: 168 56% 25%;
+    --border: 153 14% 84%;
+    --input: var(--border);
+    --ring: var(--primary);
+    --rail: #f1f4ed;
+    --sky: #f7e8ca;
+    --hills: #9ebaaa;
+    --forest: #356961;
+    --pine: #164c45;
+    font-family:
+        Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        'Segoe UI',
+        sans-serif;
+}
+
+html:root.dark {
+    --background: 179 29% 10%;
+    --foreground: 48 38% 94%;
+    --muted: 170 20% 20%;
+    --muted-foreground: 155 14% 72%;
+    --card: 174 26% 14%;
+    --primary: 151 48% 74%;
+    --border: 161 17% 25%;
+    --rail: #10201f;
+    --sky: #284443;
+    --hills: #416666;
+    --forest: #143735;
+    --pine: #081c1b;
+    color-scheme: dark;
+}
+
+.workspace button:enabled {
+    cursor: pointer;
+}
+.sidebar {
+    width: min(85vw, 278px);
+    background: var(--rail);
+    border-color: hsl(var(--border));
+}
+.sidebar nav button {
+    padding-block: 10px;
+    color: hsl(var(--foreground));
+}
+.sidebar nav svg {
+    color: hsl(var(--primary));
+}
+.welcome {
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 24px;
+    background: linear-gradient(transparent 58%, var(--sky));
+}
+.welcome-content {
+    width: calc(100% - 32px);
+    max-width: 750px;
+    margin-block: auto;
+    z-index: 1;
+}
+.welcome h1 {
+    font:
+        400 clamp(36px, 4.25vw, 58px)/1.09 Georgia,
+        'Times New Roman',
+        serif;
+    letter-spacing: -0.048em;
+    text-align: center;
+    margin: 20px 0 36px;
+}
+.welcome h1 em {
+    color: hsl(var(--primary));
+}
+.composer {
+    position: relative;
+    padding: 18px 16px 13px;
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    border-radius: 23px;
+    box-shadow:
+        0 12px 40px #223f3310,
+        0 2px 5px #223f3308;
+    transition: box-shadow 180ms;
+}
+.composer-focused {
+    border-color: hsl(var(--primary));
+    box-shadow:
+        0 0 0 3px hsl(var(--primary) / 0.12),
+        0 10px 30px #223f3310;
+}
+.composer textarea {
+    font-size: 16px;
+    padding-inline: 6px;
+    box-shadow: none;
+    display: block;
+    transition: none;
+}
+.composer textarea::placeholder {
+    color: hsl(var(--muted-foreground));
+}
+.composer select {
+    font-size: 13px;
+    height: 36px;
+}
+.suggestions {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+}
+.suggestions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 15px;
+    border-radius: 30px;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--card) / 0.75);
+}
+.suggestions button:hover,
+.suggestions button:focus-visible {
+    border-color: hsl(var(--primary));
+    background: hsl(var(--card));
+    transform: translateY(-2px);
+}
+.suggestions svg {
+    color: hsl(var(--primary));
+}
+.local-toolbar .suggestions {
+    margin: 8px 0 12px;
+    justify-content: start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+}
+.local-toolbar button {
+    flex-shrink: 0;
+    padding: 7px 12px;
+}
+@media (max-width: 640px) {
+    .welcome h1 {
+        margin: 16px auto 24px;
+        max-width: 340px;
+        font-size: 40px;
+    }
+    .composer {
+        padding: 14px 8px 9px;
+    }
+    .welcome .suggestions {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 9px;
+        margin-top: 18px;
+    }
+    .suggestions button {
+        padding-inline: 8px;
+        font-size: 13px;
+    }
+}
+.landscape {
+    flex-shrink: 0;
+    position: relative;
+    width: 100%;
+    height: min(22dvh, 245px);
+    min-height: 95px;
+    margin-top: 18px;
+}
+@media (max-width: 640px) {
+    .landscape {
+        height: 16dvh;
+    }
+}
+.landscape svg {
+    position: relative;
+}
+.landscape::before {
+    content: '';
+    position: absolute;
+    left: 63%;
+    top: 46%;
+    height: 45%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: #f1ba79;
+}
+@media (max-width: 375px) {
+    .composer select {
+        font-size: 12px;
+        padding-inline: 7px 19px;
+    }
+    .composer .lucide-sparkles {
+        display: none;
+    }
+}

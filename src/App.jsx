@@ -1,10 +1,14 @@
-import { useState, useEffect, Suspense, lazy } from 'react';
+import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { createInitialChatState, trimForRegenerate } from './lib/conversations';
 import { createApiClient } from './lib/apiClient';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-// Quick action icons removed as homepage quick actions are hidden
+import { LOCAL_MODEL, runLocalTool } from './lib/localTools';
+import { isSafeHttpUrl } from './lib/urls';
+import './workspace.css';
+
+const onPages = window.location.hostname.endsWith('.github.io');
 
 // Layout Components
 import Sidebar from './components/layout/Sidebar';
@@ -22,6 +26,7 @@ const SpeedtestPanel = lazy(() => import('./components/features/SpeedtestPanel')
 const LocalJsonPanel = lazy(() => import('./components/features/LocalJsonPanel'));
 
 const MODELS = [
+    { id: LOCAL_MODEL, name: 'Local tools' },
     // Default / Featured
     {
         id: 'x-ai/grok-4.1-fast:free',
@@ -141,9 +146,24 @@ function App() {
         }
     }, [conversations, currentChatId]);
 
-    const [input, setInput] = useState('');
+    // Keep unsent text in memory and separate from each conversation's saved history.
+    const [drafts, setDrafts] = useState({});
+    const input = drafts[currentChatId] || '';
+    const setInput = useCallback(
+        value => {
+            setDrafts(previous => ({
+                ...previous,
+                [currentChatId]:
+                    typeof value === 'function' ? value(previous[currentChatId] || '') : value,
+            }));
+        },
+        [currentChatId]
+    );
+    const composer = useRef(null);
     const [isLoading, setIsLoading] = useState(false);
-    const [selectedModel, setSelectedModel] = useState('x-ai/grok-4.1-fast:free');
+    const [selectedModel, setSelectedModel] = useState(
+        onPages ? LOCAL_MODEL : 'x-ai/grok-4.1-fast:free'
+    );
     const [showSidebar, setShowSidebar] = useState(() => {
         // Show sidebar by default on desktop (md breakpoint is 768px)
         return typeof window !== 'undefined' && window.innerWidth >= 768;
@@ -161,6 +181,20 @@ function App() {
         backendUrl: '', // Empty string for relative path (proxy)
     });
 
+    const localMode = selectedModel === LOCAL_MODEL;
+    const needsBackend = !localMode && onPages && !isSafeHttpUrl(settings.backendUrl);
+    const [systemDark, setSystemDark] = useState(
+        () => window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+    const dark = settings.theme === 'system' ? systemDark : settings.theme === 'dark';
+
+    useEffect(() => {
+        const media = window.matchMedia('(prefers-color-scheme: dark)');
+        const changed = e => setSystemDark(e.matches);
+        media.addEventListener('change', changed);
+        return () => media.removeEventListener('change', changed);
+    }, []);
+
     // Initialize marked
     useEffect(() => {
         marked.setOptions({ breaks: true, gfm: true });
@@ -170,14 +204,24 @@ function App() {
     useEffect(() => {
         const root = window.document.documentElement;
         root.classList.remove('light', 'dark');
-        const theme =
-            settings.theme === 'system'
-                ? window.matchMedia('(prefers-color-scheme: dark)').matches
-                    ? 'dark'
-                    : 'light'
-                : settings.theme;
-        root.classList.add(theme);
-    }, [settings.theme]);
+        root.classList.add(dark ? 'dark' : 'light');
+    }, [dark]);
+
+    useEffect(() => {
+        const search = event => {
+            if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key.toLowerCase() === 'k' &&
+                location.pathname === '/'
+            ) {
+                event.preventDefault();
+                setShowSidebar(true);
+                requestAnimationFrame(() => document.getElementById('chat-search')?.select());
+            }
+        };
+        window.addEventListener('keydown', search);
+        return () => window.removeEventListener('keydown', search);
+    }, [location.pathname]);
 
     // Keep viewport height accurate on mobile Safari/Chrome
     useEffect(() => {
@@ -201,13 +245,13 @@ function App() {
         const newChat = { id: Date.now(), title: 'New Chat', messages: [] };
         setConversations(prev => [newChat, ...prev]);
         setCurrentChatId(newChat.id);
-        setShowSidebar(false); // Close sidebar on mobile after creating new chat
+        if (window.innerWidth < 768) setShowSidebar(false);
         navigate('/');
     };
 
     const selectChat = chatId => {
         setCurrentChatId(chatId);
-        setShowSidebar(false); // Close sidebar on mobile after selecting chat
+        if (window.innerWidth < 768) setShowSidebar(false);
         navigate('/');
     };
 
@@ -216,6 +260,12 @@ function App() {
     };
 
     const deleteChat = chatId => {
+        if (!window.confirm('Delete this chat and its messages?')) return;
+        setDrafts(previous => {
+            const next = { ...previous };
+            delete next[chatId];
+            return next;
+        });
         const newConversations = conversations.filter(c => c.id !== chatId);
         if (newConversations.length === 0) {
             const newChat = { id: Date.now(), title: 'New Chat', messages: [] };
@@ -238,7 +288,8 @@ function App() {
                           messages: newMessages,
                           title:
                               newMessages.length > 0 && conv.title === 'New Chat'
-                                  ? newMessages[0].content.slice(0, 30) + '...'
+                                  ? newMessages[0].content.trim().slice(0, 60) +
+                                    (newMessages[0].content.trim().length > 60 ? '…' : '')
                                   : conv.title,
                       }
                     : conv
@@ -264,11 +315,29 @@ function App() {
         }
         if (action.text) {
             setInput(action.text);
+            composer.current?.focus();
+            requestAnimationFrame(() =>
+                composer.current?.setSelectionRange(
+                    action.selection ?? action.text.length,
+                    action.text.length
+                )
+            );
         }
     };
 
     // Send Message (Streaming Implementation)
     const streamAssistantReply = async history => {
+        if (localMode) {
+            updateCurrentChatMessages([
+                ...history,
+                {
+                    role: 'assistant',
+                    content: runLocalTool(history.at(-1).content),
+                    metadata: { model: 'Local tools', local: true },
+                },
+            ]);
+            return;
+        }
         const assistantMsg = { role: 'assistant', content: '' };
         const messagesWithPlaceholder = [...history, assistantMsg];
         updateCurrentChatMessages(messagesWithPlaceholder);
@@ -299,7 +368,10 @@ function App() {
         try {
             const api = createApiClient({ baseUrl: settings.backendUrl });
             await api.streamChat({
-                messages: history.map(msg => ({ role: msg.role, content: msg.content })),
+                // Never include local tool inputs or outputs in a later model request.
+                messages: history
+                    .filter(msg => !msg.metadata?.local && !msg.metadata?.failed)
+                    .map(msg => ({ role: msg.role, content: msg.content })),
                 model: selectedModel,
                 preferred_language: settings.language,
                 onDelta: content => {
@@ -312,16 +384,21 @@ function App() {
                     paint();
                 },
                 onError: err => {
-                    const message =
-                        typeof err === 'string' ? err : err?.message || 'Stream error';
+                    const message = typeof err === 'string' ? err : err?.message || 'Stream error';
                     throw new Error(message);
                 },
             });
+            if (!assistantContent) throw new Error('Empty reply');
         } catch (error) {
             console.error('Chat error:', error);
             updateCurrentChatMessages([
                 ...history,
-                { role: 'assistant', content: `Error: ${error.message}. Please try again.` },
+                {
+                    role: 'assistant',
+                    content:
+                        'No reply from the chat service. Check the backend URL in Settings, then use Regenerate to try again.',
+                    metadata: { failed: true },
+                },
             ]);
         } finally {
             setIsLoading(false);
@@ -329,9 +406,13 @@ function App() {
     };
 
     const sendMessage = async (text = input) => {
-        if (!text.trim() || isLoading) return;
+        if (!text.trim() || isLoading || needsBackend) return;
 
-        const userMsg = { role: 'user', content: text };
+        const userMsg = {
+            role: 'user',
+            content: text,
+            ...(localMode && { metadata: { local: true } }),
+        };
         const updatedMessages = [...messages, userMsg];
         updateCurrentChatMessages(updatedMessages);
         setInput('');
@@ -339,7 +420,7 @@ function App() {
     };
 
     const regenerateFrom = async index => {
-        if (isLoading) return;
+        if (isLoading || needsBackend || localMode) return;
         const history = trimForRegenerate(messages, index);
         if (!history) return;
         updateCurrentChatMessages(history);
@@ -364,7 +445,7 @@ function App() {
 
     return (
         <div
-            className="flex h-screen bg-background text-foreground overflow-hidden selection:bg-primary/20"
+            className="workspace flex h-screen bg-background text-foreground overflow-hidden selection:bg-primary/20"
             style={{ height: 'var(--app-height, 100vh)' }}
         >
             <Sidebar
@@ -385,26 +466,43 @@ function App() {
 
             <div
                 className={`flex-1 flex flex-col relative min-w-0 transition-all duration-300 ${
-                    showSidebar ? 'md:ml-96' : 'md:ml-0'
+                    showSidebar ? 'md:ml-[278px]' : 'md:ml-0'
                 }`}
             >
-                <Header onOpenSidebar={() => setShowSidebar(true)} showSidebar={showSidebar} />
+                <Header
+                    onOpenSidebar={() => setShowSidebar(true)}
+                    showSidebar={showSidebar}
+                    chat={location.pathname === '/' ? currentConversation : null}
+                    onNewChat={createNewChat}
+                    dark={dark}
+                    onToggleTheme={() =>
+                        setSettings(prev => ({ ...prev, theme: dark ? 'light' : 'dark' }))
+                    }
+                />
 
-                {/* Main content area - below fixed header */}
-                <div className="flex-1 flex flex-col pt-14 overflow-hidden">
+                <div className="flex-1 flex flex-col overflow-hidden">
                     <Routes>
                         <Route
                             path="/"
                             element={
                                 <ChatArea
+                                    key={currentChatId}
                                     messages={messages}
                                     isLoading={isLoading}
                                     renderContent={renderContent}
                                     showWelcome={messages.length === 0}
                                     onQuickAction={handleQuickAction}
-                                    onRegenerate={regenerateFrom}
+                                    onRegenerate={
+                                        localMode || needsBackend || isLoading
+                                            ? null
+                                            : regenerateFrom
+                                    }
                                     inputProps={{
                                         input,
+                                        composer,
+                                        needsBackend,
+                                        localMode,
+                                        onSettings: () => navigate('/settings'),
                                         setInput,
                                         isLoading,
                                         sendMessage,
@@ -414,7 +512,7 @@ function App() {
                                             }
                                             navigate(featureRoutes.fileUpload);
                                         },
-                                        onVoiceTranscription: text => setInput(text),
+
                                         onOpenVoiceMode: () => navigate(featureRoutes.voiceMode),
                                         models: MODELS,
                                         selectedModel,

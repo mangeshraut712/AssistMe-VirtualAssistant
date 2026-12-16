@@ -1,94 +1,78 @@
-/**
- * Enhanced Header Component with Framer Motion
- * Apple-style blur and subtle animations
- */
-
-import { motion } from 'framer-motion';
-import { Menu, Sparkles, Command } from 'lucide-react';
+import { Download, Menu, Moon, Plus, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const Header = ({ onOpenSidebar }) => {
+const control =
+    'inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground shrink-0';
+
+function downloadChat(chat) {
+    const text = chat.messages
+        .map(message => `${message.role === 'user' ? 'You' : 'AssistMe'}\n${message.content}`)
+        .join('\n\n');
+    const url = URL.createObjectURL(
+        new Blob([chat.title + '\n\n' + text], { type: 'text/plain;charset=utf-8' })
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `assistme-${chat.id}.txt`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function Header({
+    onOpenSidebar,
+    showSidebar,
+    onNewChat,
+    chat,
+    dark,
+    onToggleTheme,
+}) {
     return (
-        <motion.header
-            initial={{ y: -20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className={cn(
-                'fixed top-0 left-0 right-0 z-40 px-4 py-3 safe-area-top',
-                'bg-background/80 backdrop-blur-xl supports-backdrop-filter:bg-background/60',
-                'border-b border-border/50'
-            )}
-        >
-            <div className="flex items-center justify-between w-full max-w-5xl mx-auto">
-                {/* Left: Menu Button */}
-                <motion.button
-                    onClick={onOpenSidebar}
-                    className={cn(
-                        'p-2.5 -ml-1 rounded-xl',
-                        'hover:bg-foreground/5 active:bg-foreground/10',
-                        'transition-all text-foreground'
-                    )}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+        <header className="safe-area-top shrink-0">
+            <div className="flex items-center gap-2 px-3 sm:px-6 h-16">
+                <button
+                    className={cn(control, showSidebar && 'md:hidden')}
                     aria-label="Open menu"
+                    onClick={onOpenSidebar}
                 >
-                    <Menu className="h-5 w-5" />
-                </motion.button>
-
-                {/* Center: App Title with subtle animation */}
-                <motion.div
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: 0.1 }}
+                    <Menu size={20} />
+                </button>
+                <span
+                    className={cn(
+                        'truncate text-sm font-semibold',
+                        showSidebar && chat?.title === 'New Chat' && 'md:hidden'
+                    )}
                 >
-                    <div className="flex items-center gap-2">
-                        <span className="text-lg font-semibold tracking-tight text-foreground">
-                            AssistMe
-                        </span>
-                        <motion.div
-                            className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary"
-                            animate={{ opacity: [0.7, 1, 0.7] }}
-                            transition={{ duration: 2, repeat: Infinity }}
+                    {chat?.title === 'New Chat' ? 'AssistMe' : chat?.title || 'AssistMe'}
+                </span>
+                <div className="ml-auto flex items-center gap-1">
+                    {chat?.messages.length > 0 && (
+                        <button
+                            className={control}
+                            title="Download chat"
+                            aria-label="Download chat"
+                            onClick={() => downloadChat(chat)}
                         >
-                            <Sparkles className="h-3 w-3" />
-                            <span className="text-[10px] font-bold uppercase tracking-wider">
-                                AI
-                            </span>
-                        </motion.div>
-                    </div>
-                </motion.div>
-
-                {/* Right: Logo & Quick Actions */}
-                <div className="flex items-center gap-2">
-                    {/* Keyboard shortcut hint (desktop only) */}
-                    <motion.div
-                        className="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg bg-muted/50 text-muted-foreground"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.3 }}
+                            <Download size={18} />
+                        </button>
+                    )}
+                    <button
+                        className={control}
+                        title={dark ? 'Light mode' : 'Dark mode'}
+                        aria-label={dark ? 'Light mode' : 'Dark mode'}
+                        onClick={onToggleTheme}
                     >
-                        <Command className="h-3 w-3" />
-                        <span className="text-[10px] font-medium">K</span>
-                    </motion.div>
-
-                    {/* Logo Button */}
-                    <div
-                        className={cn(
-                            'h-9 w-9 rounded-full overflow-hidden',
-                            'ring-2 ring-background shadow-lg'
-                        )}
+                        {dark ? <Sun size={19} /> : <Moon size={19} />}
+                    </button>
+                    <button
+                        className={cn(control, showSidebar && 'md:hidden')}
+                        title="Start new chat"
+                        aria-label="Start new chat"
+                        onClick={onNewChat}
                     >
-                        <img
-                            src={`${import.meta.env.BASE_URL}assets/logo.png`}
-                            alt="AssistMe"
-                            className="h-full w-full object-cover bg-white dark:bg-black"
-                        />
-                    </div>
+                        <Plus size={21} />
+                    </button>
                 </div>
             </div>
-        </motion.header>
+        </header>
     );
-};
-
-export default Header;
+}
