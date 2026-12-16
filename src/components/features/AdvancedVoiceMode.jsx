@@ -229,6 +229,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         }
 
         recognition.onstart = async () => {
+            if (recognitionRef.current !== recognition) return;
             console.log('[Voice] Started listening');
             setStatus('listening');
             setTranscript('');
@@ -243,6 +244,11 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                         sampleRate: 48000, // Higher sample rate for better quality
                     },
                 });
+                // Permission can arrive after closing the panel or starting a new session.
+                if (recognitionRef.current !== recognition) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
                 if (levelFrameRef.current !== null) {
                     cancelAnimationFrame(levelFrameRef.current);
                     levelFrameRef.current = null;
@@ -290,6 +296,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         let accumulatedFinalTranscript = '';
 
         recognition.onresult = event => {
+            if (recognitionRef.current !== recognition) return;
             let interimTranscript = '';
 
             // Process all results to get the most accurate transcript
@@ -325,6 +332,9 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                 // Longer timeout to capture complete thoughts (2.5s)
                 silenceTimerRef.current = setTimeout(() => {
+                    if (recognitionRef.current !== recognition) return;
+                    silenceTimerRef.current = null;
+                    recognitionRef.current = null;
                     recognition.stop();
                     const finalText = accumulatedFinalTranscript.trim();
                     console.log('[Voice] Processing complete transcript:', finalText);
@@ -337,6 +347,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         };
 
         recognition.onerror = event => {
+            if (recognitionRef.current !== recognition) return;
             console.error('[Voice] Recognition error:', event.error);
             if (event.error === 'no-speech') {
                 setErrorMessage('No speech detected. Please try again.');
@@ -351,6 +362,8 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         };
 
         recognition.onend = () => {
+            if (recognitionRef.current !== recognition) return;
+            recognitionRef.current = null;
             console.log('[Voice] Recognition ended');
             if (silenceTimerRef.current) {
                 clearTimeout(silenceTimerRef.current);
@@ -367,8 +380,9 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             levelFrameRef.current = null;
         }
         if (recognitionRef.current) {
-            recognitionRef.current.stop();
+            const recognition = recognitionRef.current;
             recognitionRef.current = null;
+            recognition.stop();
         }
         if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
         if (streamRef.current) {
