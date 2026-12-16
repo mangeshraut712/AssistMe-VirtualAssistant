@@ -7,7 +7,10 @@ export default function CopyOutput({ text, className }) {
 
     useEffect(() => {
         if (result?.status !== 'copied') return;
-        const timer = setTimeout(() => setResult(null), 1500);
+        const timer = setTimeout(() => {
+            // A queued callback can still run after the next copy has started.
+            setResult(current => (current === result ? null : current));
+        }, 1500);
         return () => clearTimeout(timer);
     }, [result]);
 

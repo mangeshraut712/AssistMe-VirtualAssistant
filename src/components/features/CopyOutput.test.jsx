@@ -42,4 +42,23 @@ describe('CopyOutput', () => {
         expect(document.activeElement).toBe(button);
         expect(screen.getByText('Copy failed. Select the text to copy it manually.')).toBeTruthy();
     });
+
+    it('ignores an already queued reset from an earlier successful copy', async () => {
+        const timer = vi.spyOn(globalThis, 'setTimeout');
+        try {
+            copyToClipboard.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+            const view = render(<CopyOutput text="first" />);
+            const button = screen.getByRole('button', { name: 'Copy' });
+            fireEvent.click(button);
+            await screen.findByText('Copied');
+            const [reset] = timer.mock.calls.find(([, delay]) => delay === 1500);
+            view.rerender(<CopyOutput text="second" />);
+            fireEvent.click(button);
+            await screen.findByText('Copy failed. Select the text to copy it manually.');
+            act(() => reset());
+            expect(screen.getByRole('status').textContent).toContain('Copy failed');
+        } finally {
+            timer.mockRestore();
+        }
+    });
 });
