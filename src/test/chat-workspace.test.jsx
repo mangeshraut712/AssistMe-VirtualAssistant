@@ -1,3 +1,4 @@
+import { ReadableStream } from 'node:stream/web';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -59,4 +60,65 @@ it('keeps drafts separate on desktop and searches message bodies', () => {
     click('Open Notes');
     expect(screen.getByLabelText('Message').value).toBe('draft');
     expect(screen.getByLabelText('Search chats').value).toBe('');
+});
+
+it('replaces the previous AI suggestion and preserves the draft', () => {
+    openApp();
+    change('Message', 'my trip');
+    click('Help me write');
+    click('Help me write');
+    expect(screen.getByLabelText('Message').value).toBe(
+        'Draft a short, friendly email about my trip'
+    );
+    click('Brainstorm');
+    expect(screen.getByLabelText('Message').value).toBe(
+        'Suggest five different approaches to my trip'
+    );
+});
+
+it('preserves nearby reading positions until the user jumps to the latest message', () => {
+    openApp();
+    change('Model', LOCAL_MODEL);
+    change('Message', 'Count words: one');
+    click('Send message');
+    const log = screen.getByRole('log');
+    Object.defineProperties(log, {
+        scrollHeight: { value: 1000 },
+        clientHeight: { value: 400 },
+    });
+    const jump = { name: 'Scroll to latest messages' };
+    fireEvent.scroll(log, { target: { scrollTop: 300 } });
+    expect(screen.getByRole('button', jump)).toBeTruthy();
+    fireEvent.scroll(log, { target: { scrollTop: 550 } });
+    expect(screen.queryByRole('button', jump)).toBeNull();
+    expect(log.scrollTop).toBe(550);
+    change('Message', 'Count words: two');
+    click('Send message');
+    expect(log.scrollTop).toBe(550);
+    fireEvent.scroll(log, { target: { scrollTop: 300 } });
+    fireEvent.click(screen.getByRole('button', jump));
+    expect(log.scrollTop).toBe(log.scrollHeight);
+});
+
+it('keeps partial replies out of live announcements until the stream finishes', async () => {
+    let stream;
+    const body = new ReadableStream({
+        start(controller) {
+            stream = controller;
+        },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)));
+    openApp();
+    change('Message', 'hello');
+    click('Send message');
+    const log = screen.getByRole('log');
+    stream.enqueue(new TextEncoder().encode('data: {"content":"Partial"}\n\n'));
+    await waitFor(() => expect(log.textContent).toContain('Partial'));
+    expect(log.getAttribute('aria-live')).toBe('off');
+    expect(log.getAttribute('aria-busy')).toBe('true');
+    stream.enqueue(new TextEncoder().encode('data: {"content":" reply"}\n\n'));
+    stream.close();
+    await waitFor(() => expect(log.getAttribute('aria-busy')).toBe('false'));
+    expect(log.textContent).toContain('Partial reply');
+    expect(screen.getByRole('status').textContent).toBe('Reply ready.');
 });

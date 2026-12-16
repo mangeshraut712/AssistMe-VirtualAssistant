@@ -25,6 +25,15 @@ afterEach(() => {
 });
 
 describe('createApiClient streamChat', () => {
+    it('trims whitespace before joining the backend path', async () => {
+        const fetch = vi.fn().mockResolvedValue(streamingResponse([]));
+        vi.stubGlobal('fetch', fetch);
+        await createApiClient({ baseUrl: '  https://api.example.test/base///  ' }).streamChat({
+            messages: [],
+        });
+        expect(fetch.mock.calls[0][0]).toBe('https://api.example.test/base/api/chat/stream');
+    });
+
     it('flushes a terminal done event without a trailing newline', async () => {
         const onDone = vi.fn();
         vi.stubGlobal(

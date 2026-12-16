@@ -36,7 +36,11 @@ function Suggestions({ input, localMode, onQuickAction }) {
     const actions = localMode ? localTools : aiIdeas;
     function choose(action) {
         if (action.key) return onQuickAction(action);
-        if (!localMode) return onQuickAction({ text: action.text + input });
+        if (!localMode) {
+            const prefix = aiIdeas.find(idea => idea.text && input.startsWith(idea.text))?.text;
+            const draft = prefix ? input.slice(prefix.length) : input;
+            return onQuickAction({ text: action.text + draft });
+        }
         const { body, tool } = parseTool(input);
         const draft = body === tool?.sample ? '' : body;
         const prefix = action.title + ': ';
@@ -61,6 +65,12 @@ function Suggestions({ input, localMode, onQuickAction }) {
     );
 }
 
+function replyStatus(isLoading, latest) {
+    if (isLoading) return 'Generating reply…';
+    if (latest?.role !== 'assistant' || latest.metadata?.local) return '';
+    return latest.metadata?.failed ? 'Reply failed.' : 'Reply ready.';
+}
+
 export default function ChatArea({
     messages,
     isLoading,
@@ -71,13 +81,21 @@ export default function ChatArea({
     inputProps,
 }) {
     const scrollContainer = useRef(null);
+    const followLatest = useRef(true);
     const [showScrollButton, setShowScrollButton] = useState(false);
     const local = inputProps.localMode;
 
     useEffect(() => {
         const node = scrollContainer.current;
-        if (node && !showScrollButton) node.scrollTop = node.scrollHeight;
-    }, [messages, showScrollButton]);
+        if (node && followLatest.current) node.scrollTop = node.scrollHeight;
+    }, [messages]);
+
+    function jumpToLatest() {
+        const node = scrollContainer.current;
+        followLatest.current = true;
+        node.scrollTop = node.scrollHeight;
+        setShowScrollButton(false);
+    }
 
     const shortcuts = (
         <Suggestions input={inputProps.input} localMode={local} onQuickAction={onQuickAction} />
@@ -112,10 +130,14 @@ export default function ChatArea({
                     ref={scrollContainer}
                     role="log"
                     aria-label="Messages"
+                    aria-live={isLoading ? 'off' : 'polite'}
+                    aria-busy={isLoading}
                     className="h-full overflow-y-auto overscroll-contain"
                     onScroll={event => {
                         const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
-                        setShowScrollButton(scrollHeight - scrollTop - clientHeight > 100);
+                        const distance = scrollHeight - scrollTop - clientHeight;
+                        followLatest.current = distance <= 2;
+                        setShowScrollButton(distance > 100);
                     }}
                 >
                     <div className="w-full max-w-[810px] mx-auto px-4 sm:px-6 space-y-6 py-6">
@@ -134,11 +156,14 @@ export default function ChatArea({
                         ))}
                     </div>
                 </div>
+                <span role="status" className="sr-only">
+                    {replyStatus(isLoading, messages.at(-1))}
+                </span>
                 {showScrollButton && (
                     <button
                         aria-label="Scroll to latest messages"
                         className="absolute bottom-4 left-1/2 -translate-x-1/2 p-2 rounded-full bg-card border shadow-sm"
-                        onClick={() => setShowScrollButton(false)}
+                        onClick={jumpToLatest}
                     >
                         <ChevronDown size={20} />
                     </button>
