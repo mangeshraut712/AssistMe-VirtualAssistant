@@ -243,6 +243,11 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                         sampleRate: 48000, // Higher sample rate for better quality
                     },
                 });
+                // Permission can arrive after closing the panel or starting a new session.
+                if (recognitionRef.current !== recognition) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
                 if (levelFrameRef.current !== null) {
                     cancelAnimationFrame(levelFrameRef.current);
                     levelFrameRef.current = null;
@@ -351,6 +356,8 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         };
 
         recognition.onend = () => {
+            if (recognitionRef.current !== recognition) return;
+            recognitionRef.current = null;
             console.log('[Voice] Recognition ended');
             if (silenceTimerRef.current) {
                 clearTimeout(silenceTimerRef.current);

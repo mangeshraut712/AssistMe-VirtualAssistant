@@ -63,6 +63,26 @@ describe('AdvancedVoiceMode', () => {
         uninstallSpeechRecognition();
     });
 
+    it('releases a microphone granted after voice mode closes', async () => {
+        installSpeechRecognition();
+        const track = { stop: vi.fn() };
+        let grant;
+        const pending = new Promise(resolve => { grant = resolve; });
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: { getUserMedia: () => pending },
+        });
+        try {
+            const view = render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+            clickOrb();
+            view.unmount();
+            await act(async () => grant({ getTracks: () => [track] }));
+            expect(track.stop).toHaveBeenCalledTimes(1);
+        } finally {
+            delete navigator.mediaDevices;
+        }
+    });
+
     it('shows a speech recognition error to the user', () => {
         const recognition = installSpeechRecognition();
         render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
