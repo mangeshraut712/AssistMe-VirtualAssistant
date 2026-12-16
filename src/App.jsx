@@ -163,7 +163,9 @@ function App() {
         [currentChatId]
     );
     const composer = useRef(null);
-    const [isLoading, setIsLoading] = useState(false);
+    const [loadingChatId, setLoadingChatId] = useState(null);
+    // Keep requests serialized, but only mark the requesting conversation as busy.
+    const isLoading = loadingChatId !== null;
     const [selectedModel, setSelectedModel] = useState(
         onPages ? LOCAL_MODEL : 'x-ai/grok-4.1-fast:free'
     );
@@ -344,7 +346,7 @@ function App() {
         const assistantMsg = { role: 'assistant', content: '' };
         const messagesWithPlaceholder = [...history, assistantMsg];
         updateCurrentChatMessages(messagesWithPlaceholder);
-        setIsLoading(true);
+        setLoadingChatId(currentChatId);
 
         const startTime = Date.now();
         let assistantContent = '';
@@ -404,7 +406,7 @@ function App() {
                 },
             ]);
         } finally {
-            setIsLoading(false);
+            setLoadingChatId(null);
         }
     };
 
@@ -491,7 +493,7 @@ function App() {
                                 <ChatArea
                                     key={currentChatId}
                                     messages={messages}
-                                    isLoading={isLoading}
+                                    isLoading={loadingChatId === currentChatId}
                                     renderContent={renderContent}
                                     showWelcome={messages.length === 0}
                                     onQuickAction={handleQuickAction}

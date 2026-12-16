@@ -65,6 +65,10 @@ function Suggestions({ input, localMode, onQuickAction }) {
     );
 }
 
+function distanceToLatest(node) {
+    return node.scrollHeight - node.scrollTop - node.clientHeight;
+}
+
 function replyStatus(isLoading, latest) {
     if (isLoading) return 'Generating reply…';
     if (latest?.role !== 'assistant' || latest.metadata?.local) return '';
@@ -84,10 +88,15 @@ export default function ChatArea({
     const followLatest = useRef(true);
     const [showScrollButton, setShowScrollButton] = useState(false);
     const local = inputProps.localMode;
+    const latest = messages.at(-1);
+    // ChatArea is keyed by conversation. Existing history is not a new announcement.
+    const [initialReply] = useState(() => (isLoading ? null : latest));
 
     useEffect(() => {
         const node = scrollContainer.current;
-        if (node && followLatest.current) node.scrollTop = node.scrollHeight;
+        if (!node) return;
+        if (followLatest.current) node.scrollTop = node.scrollHeight;
+        setShowScrollButton(distanceToLatest(node) > 100);
     }, [messages]);
 
     function jumpToLatest() {
@@ -134,8 +143,7 @@ export default function ChatArea({
                     aria-busy={isLoading}
                     className="h-full overflow-y-auto overscroll-contain"
                     onScroll={event => {
-                        const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
-                        const distance = scrollHeight - scrollTop - clientHeight;
+                        const distance = distanceToLatest(event.currentTarget);
                         followLatest.current = distance <= 2;
                         setShowScrollButton(distance > 100);
                     }}
@@ -157,7 +165,7 @@ export default function ChatArea({
                     </div>
                 </div>
                 <span role="status" className="sr-only">
-                    {replyStatus(isLoading, messages.at(-1))}
+                    {latest !== initialReply && replyStatus(isLoading, latest)}
                 </span>
                 {showScrollButton && (
                     <button

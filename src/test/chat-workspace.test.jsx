@@ -82,8 +82,9 @@ it('preserves nearby reading positions until the user jumps to the latest messag
     change('Message', 'Count words: one');
     click('Send message');
     const log = screen.getByRole('log');
+    let height = 1000;
     Object.defineProperties(log, {
-        scrollHeight: { value: 1000 },
+        scrollHeight: { get: () => height },
         clientHeight: { value: 400 },
     });
     const jump = { name: 'Scroll to latest messages' };
@@ -93,9 +94,10 @@ it('preserves nearby reading positions until the user jumps to the latest messag
     expect(screen.queryByRole('button', jump)).toBeNull();
     expect(log.scrollTop).toBe(550);
     change('Message', 'Count words: two');
+    height += 200;
     click('Send message');
     expect(log.scrollTop).toBe(550);
-    fireEvent.scroll(log, { target: { scrollTop: 300 } });
+    expect(screen.getByRole('button', jump)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', jump));
     expect(log.scrollTop).toBe(log.scrollHeight);
 });
@@ -121,4 +123,56 @@ it('keeps partial replies out of live announcements until the stream finishes', 
     await waitFor(() => expect(log.getAttribute('aria-busy')).toBe('false'));
     expect(log.textContent).toContain('Partial reply');
     expect(screen.getByRole('status').textContent).toBe('Reply ready.');
+});
+
+it('scopes streaming and completion announcements to the chat that requested the reply', async () => {
+    localStorage.setItem(
+        'conversations',
+        JSON.stringify([
+            { id: 1, title: 'Active', messages: [] },
+            {
+                id: 2,
+                title: 'Archive',
+                messages: [
+                    { role: 'assistant', content: 'Previous error', metadata: { failed: true } },
+                ],
+            },
+        ])
+    );
+    let stream;
+    const body = new ReadableStream({
+        start(controller) {
+            stream = controller;
+        },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)));
+    openApp();
+    change('Message', 'hello');
+    click('Send message');
+
+    const log = () => screen.getByRole('log');
+    const status = () => screen.getByRole('status').textContent;
+    expect(log().getAttribute('aria-busy')).toBe('true');
+    click('Open Archive');
+    expect(log().getAttribute('aria-busy')).toBe('false');
+    expect(log().getAttribute('aria-live')).toBe('polite');
+    expect(status()).toBe('');
+
+    click('Open Active');
+    expect(status()).toBe('Generating reply…');
+    stream.enqueue(new TextEncoder().encode('data: {"content":"New response"}\n\n'));
+    await waitFor(() => expect(log().textContent).toContain('New response'));
+    click('Open Archive');
+    change('Message', 'draft');
+    const send = screen.getByRole('button', { name: 'Send message' });
+    expect(send.disabled).toBe(true);
+    stream.close();
+    await waitFor(() => expect(send.disabled).toBe(false));
+    expect(log().textContent).toContain('Previous error');
+    expect(log().textContent).not.toContain('New response');
+    expect(status()).toBe('');
+
+    click('Open Active');
+    expect(log().textContent).toContain('New response');
+    expect(status()).toBe('');
 });
