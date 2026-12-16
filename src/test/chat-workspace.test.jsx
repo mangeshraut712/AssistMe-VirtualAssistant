@@ -153,6 +153,7 @@ it('scopes streaming and completion announcements to the chat that requested the
     const log = () => screen.getByRole('log');
     const status = () => screen.getByRole('status').textContent;
     expect(log().getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByLabelText('Message').disabled).toBe(true);
     click('Open Archive');
     expect(log().getAttribute('aria-busy')).toBe('false');
     expect(log().getAttribute('aria-live')).toBe('polite');
@@ -163,16 +164,72 @@ it('scopes streaming and completion announcements to the chat that requested the
     stream.enqueue(new TextEncoder().encode('data: {"content":"New response"}\n\n'));
     await waitFor(() => expect(log().textContent).toContain('New response'));
     click('Open Archive');
-    change('Message', 'draft');
+    const message = screen.getByRole('textbox', { name: 'Message' });
     const send = screen.getByRole('button', { name: 'Send message' });
+    expect(message.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Start Dictation' }).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Advanced Voice Mode' }).disabled).toBe(false);
+    const hint = screen.getByText(/another chat is receiving a reply/i);
+    expect(message.getAttribute('aria-describedby')).toBe(hint.id);
+    expect(send.getAttribute('aria-describedby')).toBe(hint.id);
+    change('Message', 'draft');
+    fireEvent.keyDown(message, { key: 'Enter' });
+    fireEvent.click(send);
     expect(send.disabled).toBe(true);
+    expect(message.value).toBe('draft');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    stream.enqueue(new TextEncoder().encode('data: {"content":" arrived late"}\n\n'));
     stream.close();
     await waitFor(() => expect(send.disabled).toBe(false));
+    expect(message.value).toBe('draft');
+    expect(message.hasAttribute('aria-describedby')).toBe(false);
+    expect(hint.isConnected).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(log().textContent).toContain('Previous error');
     expect(log().textContent).not.toContain('New response');
     expect(status()).toBe('');
 
     click('Open Active');
-    expect(log().textContent).toContain('New response');
+    expect(log().textContent).toContain('New response arrived late');
     expect(status()).toBe('');
+    expect(screen.getByLabelText('Message').value).toBe('');
+    click('Open Archive');
+    expect(screen.getByLabelText('Message').value).toBe('draft');
+});
+
+it('keeps a new chat draft through a background reply and sends it only on a fresh Enter', async () => {
+    let finish;
+    const pending = new Promise(resolve => {
+        finish = resolve;
+    });
+    const fetch = vi
+        .fn()
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce(new Response('data: {"content":"Second answer"}\n\n'));
+    vi.stubGlobal('fetch', fetch);
+    openApp();
+    change('Message', 'First topic');
+    click('Send message');
+    click('New Chat');
+    const input = screen.getByLabelText('Message');
+    expect(input.disabled).toBe(false);
+    change('Message', 'Second topic');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    finish(new Response('data: {"content":"Late first answer"}\n\n'));
+    await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Send message' }).disabled).toBe(false)
+    );
+    expect(input.value).toBe('Second topic');
+    expect(screen.queryByRole('log')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('log').textContent).toContain('Second answer'));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body).messages).toEqual([
+        { role: 'user', content: 'Second topic' },
+    ]);
+    click('Open First topic');
+    expect(screen.getByRole('log').textContent).toContain('Late first answer');
+    expect(screen.getByRole('log').textContent).not.toContain('Second topic');
 });

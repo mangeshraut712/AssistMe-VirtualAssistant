@@ -41,6 +41,7 @@ const InputArea = ({
     input,
     setInput,
     isLoading,
+    otherChatLoading = false,
     sendMessage,
     onFileUpload,
     onOpenVoiceMode,
@@ -148,8 +149,10 @@ const InputArea = ({
         setUploadedFiles(prev => prev.filter((_, i) => i !== index));
     };
 
+    const sendPaused = needsBackend || isLoading || otherChatLoading;
+    const pauseHint = otherChatLoading ? 'chat-send-paused' : undefined;
     const handleSubmit = () => {
-        if (needsBackend || isLoading) return;
+        if (sendPaused) return;
         if (input.trim()) {
             sendMessage(input);
             return;
@@ -243,6 +246,7 @@ const InputArea = ({
                             localMode ? 'Pick a tool or paste your text…' : 'Message AssistMe…'
                         }
                         aria-label="Message"
+                        aria-describedby={pauseHint}
                         className={cn(
                             'w-full bg-transparent focus:outline-hidden resize-none',
                             'text-base leading-relaxed',
@@ -377,17 +381,14 @@ const InputArea = ({
                         {/* Send Button - Larger on mobile */}
                         <motion.button
                             onClick={handleSubmit}
-                            disabled={
-                                isLoading ||
-                                needsBackend ||
-                                (!input.trim() && uploadedFiles.length === 0)
-                            }
+                            disabled={sendPaused || (!input.trim() && uploadedFiles.length === 0)}
                             className={cn(
                                 'size-11 flex items-center justify-center rounded-full transition-all ml-1',
                                 'bg-primary text-primary-foreground hover:shadow-md disabled:opacity-55 disabled:cursor-not-allowed'
                             )}
                             type="button"
                             aria-label="Send message"
+                            aria-describedby={pauseHint}
                             whileHover={input.trim() ? { scale: 1.05 } : {}}
                             whileTap={input.trim() ? { scale: 0.95 } : {}}
                         >
@@ -405,6 +406,11 @@ const InputArea = ({
                     </div>
                 </div>
             </div>
+            {otherChatLoading && (
+                <p id={pauseHint} className="mt-3 text-sm text-center text-muted-foreground">
+                    Another chat is receiving a reply. You can draft here and send when it finishes.
+                </p>
+            )}
             {needsBackend && (
                 <p role="status" className="mt-3 text-sm text-center">
                     AI replies need a backend.{' '}

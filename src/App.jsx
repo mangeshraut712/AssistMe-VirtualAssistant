@@ -166,6 +166,7 @@ function App() {
     const [loadingChatId, setLoadingChatId] = useState(null);
     // Keep requests serialized, but only mark the requesting conversation as busy.
     const isLoading = loadingChatId !== null;
+    const currentChatLoading = loadingChatId === currentChatId;
     const [selectedModel, setSelectedModel] = useState(
         onPages ? LOCAL_MODEL : 'x-ai/grok-4.1-fast:free'
     );
@@ -493,7 +494,7 @@ function App() {
                                 <ChatArea
                                     key={currentChatId}
                                     messages={messages}
-                                    isLoading={loadingChatId === currentChatId}
+                                    isLoading={currentChatLoading}
                                     renderContent={renderContent}
                                     showWelcome={messages.length === 0}
                                     onQuickAction={handleQuickAction}
@@ -509,7 +510,8 @@ function App() {
                                         localMode,
                                         onSettings: () => navigate('/settings'),
                                         setInput,
-                                        isLoading,
+                                        isLoading: currentChatLoading,
+                                        otherChatLoading: isLoading && !currentChatLoading,
                                         sendMessage,
                                         onFileUpload: files => {
                                             if (Array.isArray(files) && files.length > 0) {
