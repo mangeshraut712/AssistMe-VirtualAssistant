@@ -25,7 +25,12 @@ const aiIdeas = [
     { icon: FileText, title: 'Summarize', text: 'Summarize the key points in this text:\n' },
     { icon: ImageIcon, title: 'Create an image', key: 'imageGen' },
 ];
-const icons = [FileText, ListChecks, WholeWord, Braces];
+const localIcons = new Map([
+    ['Summarize', FileText],
+    ['Checklist', ListChecks],
+    ['Count words', WholeWord],
+    ['Format JSON', Braces],
+]);
 
 function Suggestions({ input, localMode, onQuickAction }) {
     const actions = localMode ? localTools : aiIdeas;
@@ -43,8 +48,8 @@ function Suggestions({ input, localMode, onQuickAction }) {
 
     return (
         <div className="suggestions">
-            {actions.map((action, index) => {
-                const Icon = action.icon || icons[index];
+            {actions.map(action => {
+                const Icon = action.icon || localIcons.get(action.title) || FileText;
                 return (
                     <button key={action.title} onClick={() => choose(action)}>
                         <Icon size={17} />

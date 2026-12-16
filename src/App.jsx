@@ -147,15 +147,18 @@ function App() {
     }, [conversations, currentChatId]);
 
     // Keep unsent text in memory and separate from each conversation's saved history.
-    const [drafts, setDrafts] = useState({});
-    const input = drafts[currentChatId] || '';
+    const [drafts, setDrafts] = useState(() => new Map());
+    const input = drafts.get(currentChatId) || '';
     const setInput = useCallback(
         value => {
-            setDrafts(previous => ({
-                ...previous,
-                [currentChatId]:
-                    typeof value === 'function' ? value(previous[currentChatId] || '') : value,
-            }));
+            setDrafts(previous => {
+                const next = new Map(previous);
+                const draft =
+                    typeof value === 'function' ? value(previous.get(currentChatId) || '') : value;
+                if (draft) next.set(currentChatId, draft);
+                else next.delete(currentChatId);
+                return next;
+            });
         },
         [currentChatId]
     );
@@ -262,8 +265,8 @@ function App() {
     const deleteChat = chatId => {
         if (!window.confirm('Delete this chat and its messages?')) return;
         setDrafts(previous => {
-            const next = { ...previous };
-            delete next[chatId];
+            const next = new Map(previous);
+            next.delete(chatId);
             return next;
         });
         const newConversations = conversations.filter(c => c.id !== chatId);
