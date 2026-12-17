@@ -29,10 +29,17 @@ function isFreeModelId(id) {
     return v === 'openrouter/free' || v.endsWith(':free');
 }
 
-function isCreditError(status, bodyText) {
+export function isCreditError(status, bodyText) {
     if (status === 402) return true;
+    // A 429 is a rate limit, never an empty balance. OpenRouter's free-model daily cap
+    // ("Rate limit exceeded: free-models-per-day. Add 10 credits to unlock ...") mentions
+    // credits and a limit, but the fix is to wait, not to top up.
+    if (status === 429) return false;
     const t = String(bodyText || '').toLowerCase();
-    return t.includes('insufficient') || t.includes('negative') || t.includes('credit') && (t.includes('balance') || t.includes('limit'));
+    const aboutMoney = t.includes('credit') || t.includes('balance');
+    return (t.includes('insufficient') && aboutMoney)
+        || (t.includes('negative') && aboutMoney)
+        || (t.includes('credit') && (t.includes('balance') || t.includes('limit')));
 }
 
 export function resolveChatMaxTokens(value, fallback = 2048, max = 128000) {
