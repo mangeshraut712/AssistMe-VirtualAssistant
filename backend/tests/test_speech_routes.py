@@ -2,7 +2,6 @@
 
 import importlib
 from unittest.mock import AsyncMock
-import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from tests.support import expect

@@ -1,5 +1,4 @@
 import asyncio
-import time
 import pytest
 from app.services.cache_service import CacheService
 
