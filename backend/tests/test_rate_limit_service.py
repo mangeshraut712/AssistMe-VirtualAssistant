@@ -1,4 +1,3 @@
-import asyncio
 import time
 import pytest
 from app.services.rate_limit_service import RateLimitService

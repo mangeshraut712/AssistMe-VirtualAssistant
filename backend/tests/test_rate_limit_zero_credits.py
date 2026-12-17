@@ -1,7 +1,6 @@
 import asyncio
 import importlib.util
 from pathlib import Path
-import pytest
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "app" / "services" / "rate_limit_service.py"
 
