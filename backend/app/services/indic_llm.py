@@ -24,7 +24,7 @@ class IndicLLMService:
     async def generate_response(
         self,
         messages: List[Dict[str, str]],
-        language: str,
+        language: Optional[str],
         model: Optional[str] = None,
         temperature: float = 0.7,
         max_tokens: int = 1024,
@@ -35,7 +35,8 @@ class IndicLLMService:
 
         Args:
             messages: Chat history
-            language: Target language code (e.g., 'hi', 'ta')
+            language: Language to answer in (e.g., 'Hindi'); None adds no
+                language system prompt
             model: Optional specific model to use
             temperature: Creativity
             max_tokens: Max length
@@ -49,18 +50,18 @@ class IndicLLMService:
         if not model:
             model = "meta-llama/llama-3.3-70b-instruct:free"
 
-        # Add system prompt for language enforcement if not present
-        system_prompt = (
-            f"You are a helpful assistant. Please answer in {language} language."
-        )
-
-        # Check if system message exists
-        has_system = any(m.get("role") == "system" for m in messages)
-        if not has_system:
-            messages.insert(0, {"role": "system", "content": system_prompt})
+        # Add a language system prompt unless the caller already sent one. Work on a
+        # copy so the caller's history is not changed between calls.
+        outgoing = list(messages)
+        has_system = any(m.get("role") == "system" for m in outgoing)
+        if language and not has_system:
+            system_prompt = (
+                f"You are a helpful assistant. Please answer in {language} language."
+            )
+            outgoing.insert(0, {"role": "system", "content": system_prompt})
 
         return await self.provider.chat_completion(
-            messages=messages,
+            messages=outgoing,
             model=model,
             temperature=temperature,
             max_tokens=max_tokens,
