@@ -1,10 +1,10 @@
-# 🤖 AssistMe - Next-Gen AI Virtual Assistant
+# AssistMe · Virtual Assistant
 
 <div align="center">
 
 ![AssistMe Banner](https://img.shields.io/badge/AssistMe-blue?style=for-the-badge&logo=probot&logoColor=white)
 
-**A production-ready, multi-modal AI platform featuring Advanced Voice Mode, Deep Research (Grokipedia), and Neural Speed Diagnostics.**
+**A virtual assistant featuring Advanced Voice Mode, Deep Research (Grokipedia), and Neural Speed Diagnostics.**
 
 [![React](https://img.shields.io/badge/React-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vitejs.dev)
@@ -16,6 +16,10 @@
 [Live Demo](https://mangeshraut712.github.io/AssistMe-VirtualAssistant/) • [Report Bug](https://github.com/mangeshraut712/AssistMe-VirtualAssistant/issues) • [Request Feature](https://github.com/mangeshraut712/AssistMe-VirtualAssistant/issues)
 
 </div>
+
+Start with the JSON formatter for a browser-only example. Set up the backend before trying provider-backed research.
+
+[Interface](src) · [Backend](backend) · [Contribution guide](CONTRIBUTING.md)
 
 ## Screenshots
 
