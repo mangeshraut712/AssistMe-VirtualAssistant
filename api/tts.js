@@ -118,8 +118,11 @@ export default async function handler(req) {
             style,
         });
 
-        if (!ttsResponse.ok && attemptModel === 'pro') {
-            console.error('[TTS] Pro failed, falling back to flash');
+        // Only the flash/pro preview TTS models speak through generateContent. The default
+        // "native" audio-dialog model is a Live API model, so a failure on anything other
+        // than flash retries once on flash instead of returning 503.
+        if (!ttsResponse.ok && selectedModel !== TTS_MODELS.flash) {
+            console.error(`[TTS] ${selectedModel} failed, falling back to flash`);
             attemptModel = 'flash';
             ({ ttsResponse, selectedModel, selectedVoice } = await synthesize(apiKey, {
                 text: String(text).trim(),
