@@ -304,6 +304,10 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     // Check Premium Availability on Mount
     useEffect(() => {
         const checkPremiumStatus = async () => {
+            if (window.location.hostname.endsWith('.github.io')) {
+                setPremiumAvailable(false);
+                return;
+            }
             try {
                 const response = await fetch('/api/gemini/image-status');
                 const data = await response.json();

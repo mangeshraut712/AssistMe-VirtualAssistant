@@ -373,10 +373,10 @@ const BenchmarkPage = () => {
     ];
 
     return (
-        <div className="min-h-screen bg-background text-foreground pb-20 transition-colors duration-300">
+        <div data-workspace="tool" className="min-h-screen bg-background text-foreground pb-20 transition-colors duration-300">
             {/* --- Header --- */}
             <header className="sticky top-0 z-50 border-b border-border bg-card/95 backdrop-blur-md">
-                <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+                <div className="max-w-7xl mx-auto px-4 py-4 flex flex-wrap gap-3 items-center justify-between">
                     <div className="flex items-center gap-4">
                         <Link
                             to="/"
@@ -387,21 +387,30 @@ const BenchmarkPage = () => {
                         <div>
                             <h1 className="text-2xl font-bold flex items-center gap-2 text-foreground">
                                 <Activity className="h-6 w-6 text-blue-500" />
-                                Mission Control
+                                Model benchmarks
                             </h1>
                             <p className="text-sm text-muted-foreground">
-                                Comprehensive AI Analytics, Benchmarks & System Monitoring
+                                Illustrative data for comparing models
                             </p>
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
                         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-green-500/10 text-green-500 rounded-full text-xs font-medium animate-pulse">
                             <div className="w-2 h-2 rounded-full bg-green-500" />
-                            System Operational
+                            Sample data
                         </div>
-                        <button className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20 font-medium">
+                        <button
+                            onClick={() => {
+                                const file = new Blob([JSON.stringify({ sample: true, models: filteredModels }, null, 2)], { type: 'application/json' });
+                                const link = document.createElement('a');
+                                link.href = URL.createObjectURL(file);
+                                link.download = 'sample-models.json';
+                                link.click();
+                                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                            }}
+                            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20 font-medium">
                             <Download className="h-4 w-4" />
-                            Export Report
+                            Download models
                         </button>
                     </div>
                 </div>
@@ -412,7 +421,7 @@ const BenchmarkPage = () => {
                 <section className="space-y-6">
                     <div className="flex items-center gap-2 mb-2">
                         <Server className="h-6 w-6 text-violet-500" />
-                        <h2 className="text-xl font-bold text-foreground">Live System Status</h2>
+                        <h2 className="text-xl font-bold text-foreground">Example API traffic</h2>
                     </div>
 
                     {/* KPI Cards */}
@@ -682,7 +691,7 @@ const BenchmarkPage = () => {
                             <Award className="h-6 w-6 text-yellow-500" />
                             <h2 className="text-xl font-bold text-foreground">Model Leaderboard</h2>
                         </div>
-                        <div className="flex items-center gap-2 bg-card border border-border rounded-lg p-1">
+                        <div className="flex flex-wrap items-center gap-2 bg-card border border-border rounded-lg p-1">
                             <button
                                 onClick={() => setFilterType('All')}
                                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${filterType === 'All' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}

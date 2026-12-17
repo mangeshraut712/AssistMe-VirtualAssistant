@@ -175,6 +175,13 @@ function App() {
         return typeof window !== 'undefined' && window.innerWidth >= 768;
     });
 
+    useEffect(() => {
+        const desktop = window.matchMedia('(min-width: 768px)');
+        const syncSidebar = () => setShowSidebar(desktop.matches);
+        desktop.addEventListener('change', syncSidebar);
+        return () => desktop.removeEventListener('change', syncSidebar);
+    }, []);
+
     // Derived state for current messages
     const currentConversation = conversations.find(c => c.id === currentChatId) || conversations[0];
     const messages = currentConversation?.messages || [];
@@ -487,7 +494,10 @@ function App() {
                     }
                 />
 
-                <div className="flex-1 flex flex-col overflow-hidden">
+                <div
+                    className="flex-1 flex flex-col overflow-hidden"
+                    data-workspace={location.pathname === '/' ? 'chat' : 'tool'}
+                >
                     <Routes>
                         <Route
                             path="/"

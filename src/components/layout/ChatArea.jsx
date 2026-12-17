@@ -113,14 +113,16 @@ export default function ChatArea({
         return (
             <main className="welcome">
                 <div className="welcome-content">
-                    <div className="flex justify-center text-primary">
-                        <Mark size={52} />
+                    <div className="desk-label">
+                        <Mark size={30} />
+                        {local ? 'Local workspace' : 'Chat workspace'}
                     </div>
                     <h1>
-                        What can I help with <em>today?</em>
+                        {local ? <>Choose a <em>tool.</em></> : <>Start a <em>conversation.</em></>}
                     </h1>
+                    {local && shortcuts}
                     <InputArea {...inputProps} />
-                    {shortcuts}
+                    {!local && shortcuts}
                     {local && (
                         <p className="mt-5 text-center text-[13px] text-muted-foreground">
                             Tools run locally. Select an AI model to chat.

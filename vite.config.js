@@ -1,4 +1,4 @@
-import { copyFileSync, writeFileSync } from 'fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import react from '@vitejs/plugin-react'
@@ -15,6 +15,11 @@ function githubPagesStatic() {
     closeBundle() {
       const outDir = resolve(__dirname, 'dist')
       copyFileSync(resolve(outDir, 'index.html'), resolve(outDir, '404.html'))
+      // Give each workspace a real Pages entry point for refreshes and bookmarks.
+      for (const route of ['imagine', 'voice', 'grokipedia', 'ai-studio', 'files', 'speedtest', 'tools/json', 'settings', 'benchmark']) {
+        mkdirSync(resolve(outDir, route), { recursive: true })
+        copyFileSync(resolve(outDir, 'index.html'), resolve(outDir, route, 'index.html'))
+      }
       writeFileSync(resolve(outDir, '.nojekyll'), '')
     },
   }
