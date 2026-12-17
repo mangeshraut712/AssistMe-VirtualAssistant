@@ -90,7 +90,18 @@ export default async function handler(req) {
     const corsBaseHeaders = guard.headers;
 
     try {
-        const body = await req.json();
+        let body;
+        try {
+            body = await req.json();
+        } catch {
+            body = null;
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+            return new Response(JSON.stringify({ error: 'Invalid request: body must be a JSON object' }), {
+                status: 400,
+                headers: { ...corsBaseHeaders, 'Content-Type': 'application/json' },
+            });
+        }
         const { messages, model, temperature, max_tokens, preferred_language } = body;
         const stream = body.stream !== undefined ? body.stream : !isTextEndpoint;
 
@@ -152,7 +163,13 @@ export default async function handler(req) {
             }
         }
 
-        const requestedModel = (model || process.env.OPENROUTER_DEFAULT_MODEL || FALLBACK_MODELS[0]).trim();
+        if (model != null && typeof model !== 'string') {
+            return new Response(JSON.stringify({ error: 'Invalid request: model must be a string' }), {
+                status: 400,
+                headers: { ...corsBaseHeaders, 'Content-Type': 'application/json' },
+            });
+        }
+        const requestedModel = (model?.trim() || process.env.OPENROUTER_DEFAULT_MODEL || FALLBACK_MODELS[0]).trim();
         // Free-first only: drop any paid/non-free requested model so negative credits cannot dig deeper.
         const modelsToTry = uniqueStrings([
             ...(isFreeModelId(requestedModel) ? [requestedModel] : []),
