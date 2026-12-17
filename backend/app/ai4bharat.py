@@ -5,7 +5,7 @@ Provides translation, language detection, and multilingual chat support
 
 import logging
 from enum import Enum
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,9 @@ class AI4BharatClient:
         self.supported_languages = list(IndianLanguage)
         logger.info("AI4Bharat client initialized")
 
-    async def _call_openrouter_translation(self, prompt: str) -> Dict:
+    async def _call_openrouter_translation(
+        self, prompt: str, target_language_name: Optional[str] = None
+    ) -> Dict:
         """Direct call to AI Provider for translation via IndicLLMService (OpenRouter)."""
         try:
             from .services.indic_llm import indic_llm_service
@@ -83,7 +85,9 @@ class AI4BharatClient:
             model = "google/gemini-2.0-flash"
             result = await indic_llm_service.generate_response(
                 messages=messages,
-                language="en",
+                # The answer must be in the target language. A fixed "en" here added a
+                # system prompt telling the model to answer in English on every translation.
+                language=target_language_name,
                 model=model,
                 temperature=0.3,
                 max_tokens=500,
@@ -124,7 +128,9 @@ Text to translate: "{text}"
 
 Translation:"""
 
-                result = await self._call_openrouter_translation(translation_prompt)
+                result = await self._call_openrouter_translation(
+                    translation_prompt, target_name
+                )
 
                 if "response" in result and result["response"].strip():
                     translated_text = result["response"].strip().strip('"').strip("'")
