@@ -253,3 +253,5 @@ flowchart LR
 _High-level flow of the deployed web experience and supporting services._
 
 <!-- codex:project-diagram:end -->
+
+[Repository guide](REPOSITORY_GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md)
