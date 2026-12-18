@@ -127,7 +127,7 @@ graph TD
 
 ### Prerequisites
 
-- **Node.js**
+- **Node.js** 24.15 or later in the 24.x series with npm
 - **Python**
 - **API Keys:** OpenRouter (Required), Google Gemini & Tavily (Recommended)
 
