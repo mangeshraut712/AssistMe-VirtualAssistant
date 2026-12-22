@@ -56,7 +56,7 @@
     "http-server": "^14.1.1",
     "jsdom": "^31.0.1",
     "npm-run-all2": "9.1.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "terser": "^5.51.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
