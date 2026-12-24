@@ -9,6 +9,13 @@ import os
 import time
 from typing import Any, Optional
 
+try:
+    from redis.exceptions import RedisError
+except ImportError:
+    _LOOKUP_ERRORS = (OSError,)
+else:
+    _LOOKUP_ERRORS = (OSError, RedisError)
+
 logger = logging.getLogger(__name__)
 
 
@@ -121,7 +128,7 @@ class CacheService:
         if self.redis:
             try:
                 return bool(await self.redis.exists(key))
-            except Exception as exc:
+            except _LOOKUP_ERRORS as exc:
                 logger.warning("Cache existence check failed: %s", exc)
                 return False
         return self._memory_entry(key) is not None

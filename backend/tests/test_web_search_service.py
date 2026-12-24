@@ -1,3 +1,5 @@
+"""Check search provider limits, result handling and streaming responses."""
+
 from types import SimpleNamespace
 
 import pytest

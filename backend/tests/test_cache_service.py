@@ -141,3 +141,12 @@ async def test_redis_presence_uses_exists():
     assert await cache.has("null")
     assert not await cache.has("missing")
     assert not await cache.has("unavailable")
+
+
+@pytest.mark.anyio
+async def test_cache_lookup_does_not_hide_programming_errors():
+    """Unexpected implementation errors are distinct from connectivity failures."""
+    cache = CacheService()
+    cache.redis = SimpleNamespace(exists=AsyncMock(side_effect=TypeError("bad invocation")))
+    with pytest.raises(TypeError, match="bad invocation"):
+        await cache.has("key")
