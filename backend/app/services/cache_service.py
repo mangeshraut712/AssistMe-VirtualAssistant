@@ -9,6 +9,7 @@ import os
 import time
 from typing import Any, Optional
 
+_LOOKUP_ERRORS: tuple[type[Exception], ...]
 try:
     from redis.exceptions import RedisError
 except ImportError:
