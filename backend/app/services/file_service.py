@@ -146,6 +146,7 @@ class FileService:
         if media_type == "application/pdf":
             return self._extract_pdf(path)
         if media_type.startswith("text/") or media_type in {
+            "application/csv",
             "application/json",
             "application/xml",
         }:

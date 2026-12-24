@@ -10,7 +10,11 @@ pytest.importorskip("pypdf")
 
 
 def _one_page_pdf(text: str) -> bytes:
-    """Build a minimal valid PDF whose single page draws `text` in Helvetica."""
+    """Draw plain ASCII fixture text in Helvetica.
+
+    The stream uses Latin-1 bytes without a matching extended font encoding.
+    Keep input ASCII and omit PDF delimiters to ensure reliable extraction.
+    """
     stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1")
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
