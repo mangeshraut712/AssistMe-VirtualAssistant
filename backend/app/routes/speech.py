@@ -115,7 +115,7 @@ async def transcribe_stream(websocket: WebSocket):
                 {"success": False, "error": "Transcription failed"}
             )
             await websocket.close(code=1011)
-        except Exception:
+        except (WebSocketDisconnect, OSError, RuntimeError):
             pass
         return
 
