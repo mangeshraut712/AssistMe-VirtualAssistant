@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 
 from app.main import app
 from app.routes import health as health_routes
@@ -42,7 +43,10 @@ def test_live_ready_and_ping_probes_are_mounted():
     expect("uptime_seconds" in metrics_body, "/health/metrics should include uptime")
     expect("memory_mb" in metrics_body, "/health/metrics should include memory_mb")
     if metrics_body["memory_mb"] is not None:
-        expect(0 < metrics_body["memory_mb"] < 2000, "memory_mb should be a realistic positive number in MB")
+        expect(
+            0 < metrics_body["memory_mb"] < 2000,
+            "memory_mb should be a realistic positive number in MB",
+        )
 
 
 def test_ready_is_not_ready_when_configured_database_is_down(monkeypatch):
@@ -93,3 +97,9 @@ def test_ready_initializes_a_configured_database_before_probing(monkeypatch):
     )
     expect(response.status_code == 503, "setup failure should still fail the probe")
     expect(response.json().get("status") == "not_ready", "status should be not_ready")
+
+
+def test_windows_metrics_skip_resource(monkeypatch: MonkeyPatch) -> None:
+    """Windows does not provide the optional resource module."""
+    monkeypatch.setattr(health_routes, "os", SimpleNamespace(name="nt"))
+    expect(health_routes._get_memory_mb() is None, "Windows has no peak RSS metric")
