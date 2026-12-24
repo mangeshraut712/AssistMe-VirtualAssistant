@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from app.services.web_search_service import WebSearchService, SearchResult
 
@@ -11,17 +13,24 @@ async def test_search_web_empty_query_returns_empty_list():
 
 
 @pytest.mark.anyio
-async def test_search_web_clamps_max_results(monkeypatch):
+@pytest.mark.parametrize("use_tavily", [False, True])
+async def test_search_web_clamps_max_results(monkeypatch, use_tavily):
+    """Apply identical bounds before either search provider runs."""
     service = WebSearchService()
     captured = {}
 
-    async def mock_ddg(query, max_results):
+    async def mock_search(query, max_results, *_args):
         captured["query"] = query
         captured["max_results"] = max_results
         return []
 
-    monkeypatch.setattr(service, "_search_duckduckgo", mock_ddg)
-    service.use_tavily = False
+    monkeypatch.setattr(service, "_search_duckduckgo", mock_search)
+    monkeypatch.setattr(service, "_search_tavily", mock_search)
+    service.use_tavily = use_tavily
+
+    for limit, expected in [(0, 1), (None, 5), ("bad", 5)]:
+        await service.search_web("quantum computing", max_results=limit)
+        assert captured["max_results"] == expected
 
     # Negative clamped to 1
     await service.search_web("quantum computing", max_results=-10)
@@ -53,9 +62,10 @@ async def test_stream_answer_yields_from_stream_generator(monkeypatch):
     class MockProvider:
         async def chat_completion_stream(self, **kwargs):
             async def gen():
-                yield {"delta": "Quantum "}
-                yield {"delta": "mechanics "}
-                yield {"delta": "explains physics."}
+                yield SimpleNamespace(delta="Quantum ")
+                yield {"delta": {"content": "mechanics "}}
+                yield {"delta": "explains "}
+                yield "physics."
             return gen()
 
     import app.providers

@@ -53,15 +53,25 @@ class RateLimitService:
             self.minute_requests = [t for t in self.minute_requests if now - t < 60]
             self.hour_requests = [t for t in self.hour_requests if now - t < 3600]
 
+            # Expire inactive clients even when they never make another request.
+            for histories, window in (
+                (self.client_minute_requests, 60),
+                (self.client_hour_requests, 3600),
+            ):
+                for client, times in list(histories.items()):
+                    active = [stamp for stamp in times if now - stamp < window]
+                    if active:
+                        histories[client] = active
+                    else:
+                        del histories[client]
+
             # Check optional per-client limits if client_id provided
             if client_id:
-                client_min = [t for t in self.client_minute_requests[client_id] if now - t < 60]
-                self.client_minute_requests[client_id] = client_min
+                client_min = self.client_minute_requests.get(client_id, [])
                 if len(client_min) >= self.requests_per_minute:
                     return False, f"Client rate limit exceeded: {self.requests_per_minute} requests per minute"
 
-                client_hr = [t for t in self.client_hour_requests[client_id] if now - t < 3600]
-                self.client_hour_requests[client_id] = client_hr
+                client_hr = self.client_hour_requests.get(client_id, [])
                 if len(client_hr) >= self.requests_per_hour:
                     return False, f"Client rate limit exceeded: {self.requests_per_hour} requests per hour"
 

@@ -47,7 +47,10 @@ class WebSearchService:
         if not cleaned_query:
             return []
 
-        safe_max_results = min(max(1, int(max_results or 5)), 50)
+        try:
+            safe_max_results = min(max(1, int(max_results)), 50)
+        except (TypeError, ValueError, OverflowError):
+            safe_max_results = 5
 
         if self.use_tavily:
             return await self._search_tavily(cleaned_query, safe_max_results, search_depth)
@@ -425,8 +428,13 @@ Generate your comprehensive article now:"""
                     )
 
                     async for chunk in stream_generator:
-                        delta = chunk.delta if hasattr(chunk, "delta") else (chunk.get("delta") if isinstance(chunk, dict) else str(chunk))
-                        if delta:
+                        if isinstance(chunk, dict):
+                            delta = chunk.get("delta")
+                        else:
+                            delta = getattr(chunk, "delta", chunk)
+                        if isinstance(delta, dict):
+                            delta = delta.get("content")
+                        if isinstance(delta, str) and delta:
                             yield delta
 
                     # If we get here without error, break the loop

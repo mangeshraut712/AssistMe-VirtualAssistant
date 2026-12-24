@@ -1,6 +1,19 @@
-import asyncio
+"""Exercise the in-memory cache with no external services."""
+
+from importlib import import_module
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 from app.services.cache_service import CacheService
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache(monkeypatch):
+    """Keep cache operations local regardless of developer settings."""
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("CACHE_ENABLED", "true")
+    monkeypatch.delenv("CACHE_MAX_MEMORY_ENTRIES", raising=False)
 
 
 @pytest.mark.anyio
@@ -17,17 +30,18 @@ async def test_cache_service_set_and_get():
 
 
 @pytest.mark.anyio
-async def test_cache_service_ttl_expiration():
+async def test_cache_service_ttl_expiration(monkeypatch):
+    """Advance a cache-local clock without sleeping."""
+    clock = SimpleNamespace(time=lambda: 100)
+    monkeypatch.setattr(import_module("app.services.cache_service"), "time", clock)
     cache = CacheService()
     await cache.clear()
 
-    # Set with 0.1 second TTL
-    await cache.set("expiring_key", "active", ttl=0.1)
+    await cache.set("expiring_key", "active", ttl=1)
     assert await cache.get("expiring_key") == "active"
     assert await cache.has("expiring_key") is True
 
-    # Sleep past expiration
-    await asyncio.sleep(0.15)
+    clock.time = lambda: 102
     assert await cache.get("expiring_key") is None
     assert await cache.has("expiring_key") is False
 
@@ -63,11 +77,9 @@ async def test_cache_service_capacity_eviction(monkeypatch):
     await cache.set("b", 2)
     await cache.set("c", 3)
 
-    assert len(cache._memory_cache) == 3
 
     # Adding a 4th element should evict the oldest entry "a"
     await cache.set("d", 4)
-    assert len(cache._memory_cache) == 3
     assert await cache.get("a") is None
     assert await cache.get("b") == 2
     assert await cache.get("c") == 3
@@ -98,3 +110,34 @@ async def test_cache_service_disabled(monkeypatch):
     assert await cache.set("disabled_key", "val") is False
     assert await cache.get("disabled_key") is None
     assert await cache.has("disabled_key") is False
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("capacity", ["invalid", "0", "-1"])
+async def test_cache_with_invalid_capacity(monkeypatch, capacity):
+    """Bad capacity settings should fall back to a usable cache."""
+    monkeypatch.setenv("CACHE_MAX_MEMORY_ENTRIES", capacity)
+    cache = CacheService()
+    assert await cache.set("key", None)
+    assert await cache.has("key")
+    await cache.delete("key")
+    assert not await cache.has("key")
+
+
+@pytest.mark.anyio
+async def test_cache_can_distinguish_null_and_missing():
+    """Presence does not depend on the value stored."""
+    cache = CacheService()
+    assert await cache.set("null", None)
+    assert await cache.has("null")
+    assert not await cache.has("missing")
+
+
+@pytest.mark.anyio
+async def test_redis_presence_uses_exists():
+    """Check presence without fetching or decoding a value."""
+    cache = CacheService()
+    cache.redis = SimpleNamespace(exists=AsyncMock(side_effect=[1, 0, OSError("offline")]))
+    assert await cache.has("null")
+    assert not await cache.has("missing")
+    assert not await cache.has("unavailable")

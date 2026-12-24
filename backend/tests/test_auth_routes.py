@@ -53,6 +53,7 @@ def test_register_user_success(auth_client):
     data = response.json()
     expect("access_token" in data, "response must include access_token")
     expect(data.get("token_type") == "bearer", "token_type must be bearer")
+    expect(data.get("expires_in", 0) > 0, "token lifetime must be positive")
 
 
 def test_register_duplicate_email_rejected(auth_client):
@@ -175,6 +176,7 @@ def test_login_with_username_success(auth_client):
     expect(response.status_code == 200, "login with username should succeed")
     data = response.json()
     expect("access_token" in data and data.get("token_type") == "bearer", "valid bearer token")
+    expect(data.get("expires_in", 0) > 0, "token lifetime must be positive")
 
 
 def test_login_with_email_success(auth_client):
@@ -195,6 +197,7 @@ def test_login_with_email_success(auth_client):
     expect(response.status_code == 200, "login with email should succeed")
     data = response.json()
     expect("access_token" in data and data.get("token_type") == "bearer", "valid bearer token")
+    expect(data.get("expires_in", 0) > 0, "token lifetime must be positive")
 
 
 def test_login_incorrect_password_rejected(auth_client):

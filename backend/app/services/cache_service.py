@@ -17,7 +17,11 @@ class CacheService:
         self.redis_url = os.getenv("REDIS_URL")
         self.redis = None
         self._memory_cache: dict[str, tuple[Any, Optional[float]]] = {}
-        self._max_memory_entries = int(os.getenv("CACHE_MAX_MEMORY_ENTRIES", "1000"))
+        try:
+            capacity = int(os.getenv("CACHE_MAX_MEMORY_ENTRIES", "1000"))
+        except ValueError:
+            capacity = 1000
+        self._max_memory_entries = capacity if capacity > 0 else 1000
 
         cache_env = os.getenv("CACHE_ENABLED", "true").lower()
         self.enabled = cache_env in ("1", "true", "yes")
@@ -42,14 +46,8 @@ class CacheService:
                 value = await self.redis.get(key)
                 if value:
                     return json.loads(value)
-            entry = self._memory_cache.get(key)
-            if entry is None:
-                return None
-            val, expire_at = entry
-            if expire_at is not None and time.time() > expire_at:
-                self._memory_cache.pop(key, None)
-                return None
-            return val
+            entry = self._memory_entry(key)
+            return entry[0] if entry is not None else None
         except Exception as e:
             logger.warning(f"Cache get error: {e}")
             return None
@@ -108,10 +106,25 @@ class CacheService:
             logger.warning(f"Cache clear error: {e}")
             return False
 
+    def _memory_entry(self, key: str) -> Optional[tuple[Any, Optional[float]]]:
+        """Return the live entry, preserving the distinction between null and absent."""
+        entry = self._memory_cache.get(key)
+        if entry is not None and entry[1] is not None and time.time() > entry[1]:
+            self._memory_cache.pop(key, None)
+            return None
+        return entry
+
     async def has(self, key: str) -> bool:
-        """Check if key exists and is unexpired"""
-        val = await self.get(key)
-        return val is not None
+        """Check if key exists and is unexpired."""
+        if not self.enabled:
+            return False
+        if self.redis:
+            try:
+                return bool(await self.redis.exists(key))
+            except Exception as exc:
+                logger.warning("Cache existence check failed: %s", exc)
+                return False
+        return self._memory_entry(key) is not None
 
 
 # Global instance
