@@ -99,3 +99,14 @@ async def test_rate_limit_service_client_tracking():
     ok_a, msg_a = await service.check_rate_limit(client_id="client_a")
     assert ok_a is False
     assert "Client rate limit exceeded" in msg_a
+
+
+@pytest.mark.anyio
+async def test_inactive_clients_expire_without_return_visits():
+    """A new client check should drop stale histories and create no empty keys."""
+    service = RateLimitService()
+    service.client_minute_requests["old"] = [time.time() - 61]
+    service.client_hour_requests["old"] = [time.time() - 3601]
+    await service.check_rate_limit("new")
+    assert not service.client_minute_requests
+    assert not service.client_hour_requests
