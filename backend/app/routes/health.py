@@ -183,7 +183,7 @@ def _get_memory_mb() -> float | None:
         # On macOS (Darwin) ru_maxrss is measured in bytes; on Linux it is in KiB.
         divisor = 1024 * 1024 if sys.platform == "darwin" else 1024
         return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / divisor, 2)
-    except Exception:
+    except (ImportError, OSError, ValueError, AttributeError):
         return None
 
 

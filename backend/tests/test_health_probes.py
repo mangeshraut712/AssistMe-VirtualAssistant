@@ -1,7 +1,11 @@
 """Kubernetes-style /health probes must be mounted without replacing GET /health."""
+import asyncio
+import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch, mark, raises
 
 from app.main import app
 from app.routes import health as health_routes
@@ -42,7 +46,10 @@ def test_live_ready_and_ping_probes_are_mounted():
     expect("uptime_seconds" in metrics_body, "/health/metrics should include uptime")
     expect("memory_mb" in metrics_body, "/health/metrics should include memory_mb")
     if metrics_body["memory_mb"] is not None:
-        expect(0 < metrics_body["memory_mb"] < 2000, "memory_mb should be a realistic positive number in MB")
+        expect(
+            0 < metrics_body["memory_mb"] < 2000,
+            "memory_mb should be a realistic positive number in MB",
+        )
 
 
 def test_ready_is_not_ready_when_configured_database_is_down(monkeypatch):
@@ -93,3 +100,26 @@ def test_ready_initializes_a_configured_database_before_probing(monkeypatch):
     )
     expect(response.status_code == 503, "setup failure should still fail the probe")
     expect(response.json().get("status") == "not_ready", "status should be not_ready")
+
+
+def test_windows_metrics_skip_resource(monkeypatch: MonkeyPatch) -> None:
+    """Windows does not provide the optional resource module."""
+    monkeypatch.setattr(health_routes, "os", SimpleNamespace(name="nt"))
+    metrics = asyncio.run(health_routes.metrics())
+    expect(metrics["memory_mb"] is None, "Windows has no peak RSS metric")
+
+
+@mark.parametrize("error", [OSError, ImportError, RuntimeError])
+def test_memory_probe_only_handles_expected_errors(monkeypatch: MonkeyPatch, error) -> None:
+    """Unavailable RSS is optional, but unexpected implementation errors must surface."""
+    monkeypatch.setattr(health_routes, "os", SimpleNamespace(name="posix"))
+    lookup = Mock(side_effect=error("RSS lookup failed"))
+    monkeypatch.setitem(sys.modules, "resource", SimpleNamespace(getrusage=lookup, RUSAGE_SELF=0))
+
+    if error is RuntimeError:
+        with raises(RuntimeError, match="RSS lookup failed"):
+            asyncio.run(health_routes.metrics())
+    else:
+        metrics = asyncio.run(health_routes.metrics())
+        expect(metrics["memory_mb"] is None, "missing RSS should be unavailable")
+    lookup.assert_called_once_with(0)

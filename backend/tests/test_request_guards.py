@@ -5,7 +5,7 @@ import os
 import secrets
 import time
 import warnings
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 
 import anyio
@@ -331,16 +331,9 @@ def test_remaining_timestamps_use_aware_utc():
         expect(value.tzinfo is not None, f"{label} should be timezone-aware")
         expect(value.utcoffset() == timezone.utc.utcoffset(value), f"{label} should be UTC")
 
-    import inspect
     from app import main as main_mod
 
-    for fn in (main_mod.health, main_mod.api_status):
-        source = inspect.getsource(fn)
-        expect(
-            "datetime.now(timezone.utc)" in source,
-            f"{fn.__name__} should stamp timezone.utc",
-        )
-        expect(
-            "datetime.now()" not in source.replace("datetime.now(timezone.utc)", ""),
-            f"{fn.__name__} should not use naive datetime.now()",
-        )
+    client = TestClient(main_mod.app)
+    for path in ("/health", "/api/status"):
+        timestamp = datetime.fromisoformat(client.get(path).json()["timestamp"])
+        expect(timestamp.utcoffset() == timedelta(0), f"{path} should return UTC")

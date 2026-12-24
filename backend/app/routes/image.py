@@ -10,6 +10,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/images", tags=["images"])
 
 
+# Preserve Python whitespace handling and match the edge route's BOM trimming.
+_PROMPT_PADDING = (
+    " \t\n\r\v\f\x1c\x1d\x1e\x1f\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+    "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
+
 class ImageGenRequest(BaseModel):
     prompt: str
     model: Optional[str] = "flux"
@@ -21,7 +28,7 @@ class ImageGenRequest(BaseModel):
 @router.post("/generate")
 async def generate_image(request: ImageGenRequest):
     """Generate an image from a text prompt."""
-    cleaned_prompt = (request.prompt or "").strip()
+    cleaned_prompt = request.prompt.strip(_PROMPT_PADDING)
     if not cleaned_prompt:
         raise HTTPException(status_code=400, detail="Prompt must not be empty")
 
