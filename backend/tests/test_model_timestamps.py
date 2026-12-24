@@ -1,5 +1,6 @@
 """Exercise UTC persistence through the same datetime columns as the application."""
 
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import create_engine
@@ -16,7 +17,9 @@ def test_created_at_round_trips_utc() -> None:
     legacy = datetime(2026, 1, 1)
     expected = datetime(2026, 1, 1, tzinfo=timezone.utc)
     with Session(engine) as session:
-        user = User(username="tester", email="user@example.test", hashed_password="unused")
+        user = User(
+            username="tester", email="user@example.test", hashed_password=secrets.token_hex(16)
+        )
         conversation = Conversation(user=user, title="test", created_at=supplied)
         message = Message(conversation=conversation, role="user", content="ok", created_at=legacy)
         session.add(message)

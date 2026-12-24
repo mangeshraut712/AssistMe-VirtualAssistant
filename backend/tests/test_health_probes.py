@@ -1,4 +1,5 @@
 """Kubernetes-style /health probes must be mounted without replacing GET /health."""
+import asyncio
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -102,4 +103,5 @@ def test_ready_initializes_a_configured_database_before_probing(monkeypatch):
 def test_windows_metrics_skip_resource(monkeypatch: MonkeyPatch) -> None:
     """Windows does not provide the optional resource module."""
     monkeypatch.setattr(health_routes, "os", SimpleNamespace(name="nt"))
-    expect(health_routes._get_memory_mb() is None, "Windows has no peak RSS metric")
+    metrics = asyncio.run(health_routes.metrics())
+    expect(metrics["memory_mb"] is None, "Windows has no peak RSS metric")
