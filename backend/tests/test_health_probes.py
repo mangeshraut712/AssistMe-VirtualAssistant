@@ -1,9 +1,11 @@
 """Kubernetes-style /health probes must be mounted without replacing GET /health."""
 import asyncio
+import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
-from pytest import MonkeyPatch
+from pytest import MonkeyPatch, mark, raises
 
 from app.main import app
 from app.routes import health as health_routes
@@ -105,3 +107,18 @@ def test_windows_metrics_skip_resource(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(health_routes, "os", SimpleNamespace(name="nt"))
     metrics = asyncio.run(health_routes.metrics())
     expect(metrics["memory_mb"] is None, "Windows has no peak RSS metric")
+
+
+@mark.parametrize("error", [OSError, ImportError, RuntimeError])
+def test_memory_probe_only_handles_expected_errors(monkeypatch: MonkeyPatch, error) -> None:
+    """Unavailable RSS is optional, but unexpected implementation errors must surface."""
+    monkeypatch.setattr(health_routes, "os", SimpleNamespace(name="posix"))
+    lookup = Mock(side_effect=error("RSS lookup failed"))
+    monkeypatch.setitem(sys.modules, "resource", SimpleNamespace(getrusage=lookup, RUSAGE_SELF=0))
+
+    if error is RuntimeError:
+        with raises(RuntimeError, match="RSS lookup failed"):
+            health_routes._get_memory_mb()
+    else:
+        expect(health_routes._get_memory_mb() is None, "missing RSS should be unavailable")
+    lookup.assert_called_once_with(0)
