@@ -118,7 +118,8 @@ def test_memory_probe_only_handles_expected_errors(monkeypatch: MonkeyPatch, err
 
     if error is RuntimeError:
         with raises(RuntimeError, match="RSS lookup failed"):
-            health_routes._get_memory_mb()
+            asyncio.run(health_routes.metrics())
     else:
-        expect(health_routes._get_memory_mb() is None, "missing RSS should be unavailable")
+        metrics = asyncio.run(health_routes.metrics())
+        expect(metrics["memory_mb"] is None, "missing RSS should be unavailable")
     lookup.assert_called_once_with(0)
