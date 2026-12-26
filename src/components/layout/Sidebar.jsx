@@ -18,7 +18,7 @@ import {
     PanelLeftClose,
 } from 'lucide-react';
 import Mark from './Mark';
-import { cn } from '@/lib/utils';
+import { cn, isCompositionKey } from '@/lib/utils';
 
 // Animation variants
 const sidebarVariants = {
@@ -135,7 +135,7 @@ const ChatItem = ({
                     autoFocus
                     autoComplete="off"
                     onKeyDown={e => {
-                        if (e.nativeEvent.isComposing) return;
+                        if (isCompositionKey(e.nativeEvent)) return;
                         if (e.key === 'Enter') finishEditing(onSaveEdit);
                         if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}

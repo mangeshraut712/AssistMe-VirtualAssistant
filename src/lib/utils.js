@@ -238,3 +238,8 @@ export async function retry(fn, { maxRetries = 3, delay = 1000, backoff = 2 } = 
     }
     throw lastError;
 }
+
+// The IME may send its final keydown after compositionend clears isComposing.
+export function isCompositionKey(event) {
+    return event.isComposing || event.keyCode === 229;
+}

@@ -113,6 +113,8 @@ describe('Sidebar chat rename focus', () => {
 
         fireEvent.keyDown(input, { key, isComposing: true });
 
+        fireEvent.compositionEnd(input);
+        fireEvent.keyDown(input, { key, isComposing: false, keyCode: 229 });
         expect(onRenameChat).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(input);
         expect(input.value).toBe('とうきょう');

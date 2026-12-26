@@ -42,7 +42,7 @@ import { createApiClient } from '@/lib/apiClient';
 import { renderGrokipediaMarkdown, tocHeadingId } from '@/lib/grokipediaMarkdown';
 import { createSseReader } from '@/lib/sse';
 import { isSafeHttpUrl, joinApiUrl } from '@/lib/urls';
-import { cn, copyToClipboard } from '@/lib/utils';
+import { cn, copyToClipboard, isCompositionKey } from '@/lib/utils';
 import { useLocalStorage } from '@/lib/hooks';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -632,7 +632,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
     };
 
     const handleKeySearch = e => {
-        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        if (e.key === 'Enter' && !e.shiftKey && !isCompositionKey(e.nativeEvent)) {
             e.preventDefault();
             handleSearch();
         }

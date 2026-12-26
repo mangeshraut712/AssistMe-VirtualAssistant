@@ -39,6 +39,9 @@ describe('ImageGenerationPanel prompt box', () => {
         fireEvent.change(input, { target: { value: 'とうきょう' } });
 
         expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true);
+        fireEvent.compositionEnd(input);
+        const confirm = { key: 'Enter', isComposing: false, keyCode: 229 };
+        expect(fireEvent.keyDown(input, confirm)).toBe(true);
         expect(request).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { value: '東京' } });
         fireEvent.keyDown(input, { key: 'Enter' });
