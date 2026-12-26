@@ -51,7 +51,7 @@ export function loadStoredConversations(storage) {
 
 // The editor replaces changed objects and retains the rest by reference.
 // Compare against this tab's last successful save, never against a foreign snapshot.
-export function saveHistory(storage, previous, current) {
+export function saveHistory(storage, previous, current, pendingRenames) {
     // Let blocked reads propagate. An unreadable history is not an empty one.
     const latest = parseHistory(storage.getItem('conversations')) ?? [];
     if (previous === current) return latest;
@@ -71,9 +71,11 @@ export function saveHistory(storage, previous, current) {
         if (!old) {
             merged.push(saved);
         } else if (local) {
+            // A first message can suggest a title, but a user rename takes priority.
+            const autoTitle = old.title === DEFAULT_TITLE && saved.title === DEFAULT_TITLE;
             merged.push({
                 ...saved,
-                title: old.title === local.title ? saved.title : local.title,
+                title: pendingRenames.has(saved.id) || autoTitle ? local.title : saved.title,
                 messages: old.messages === local.messages ? saved.messages : local.messages,
             });
         }

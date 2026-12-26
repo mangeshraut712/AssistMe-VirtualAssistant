@@ -137,9 +137,16 @@ function App() {
     const [currentChatId, setCurrentChatId] = useState(chatSeed.currentChatId);
 
     const lastSaved = useRef(chatSeed.savedConversations);
+    const pendingRenames = useRef(new Set());
     useEffect(() => {
         try {
-            const saved = saveHistory(localStorage, lastSaved.current, conversations);
+            const saved = saveHistory(
+                localStorage,
+                lastSaved.current,
+                conversations,
+                pendingRenames.current
+            );
+            pendingRenames.current.clear();
             lastSaved.current = conversations;
             if (saved.some(chat => chat.id === currentChatId)) {
                 localStorage.setItem('currentChatId', currentChatId);
@@ -273,6 +280,7 @@ function App() {
     };
 
     const renameChat = (chatId, newTitle) => {
+        pendingRenames.current.add(chatId);
         setConversations(prev => prev.map(c => (c.id === chatId ? { ...c, title: newTitle } : c)));
     };
 

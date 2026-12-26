@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../App';
+import { LOCAL_MODEL } from '../lib/localTools';
 
 const notes = { id: 1, title: 'Notes', messages: [] };
 const other = { id: 2, title: 'Other tab', messages: [] };
@@ -77,4 +78,42 @@ it('does not restore cleared history just by selecting a stale chat', () => {
     localStorage.removeItem('conversations');
     click('Open Other tab');
     expect(read()).toBeNull();
+});
+
+it.each([
+    ['New Chat', 'Count words: violet'],
+    ['Project notes', 'Project notes'],
+])('only auto-titles a chat that is still unnamed in storage (%s)', (title, expected) => {
+    start([{ ...notes, title: 'New Chat' }]);
+    save([{ ...notes, title }]);
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: LOCAL_MODEL } });
+    fireEvent.change(screen.getByLabelText('Message'), {
+        target: { value: 'Count words: violet' },
+    });
+    click('Send message');
+    expect(read()[0].messages).toHaveLength(2);
+    expect(read()[0].title).toBe(expected);
+});
+
+it('retains an explicit rename through a failed save and a subsequent edit', () => {
+    start([{ ...notes, title: 'New Chat' }]);
+    click('Rename chat');
+    fireEvent.change(document.querySelector('[name="chat-title"]'), {
+        target: { value: 'Chosen' },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+        throw new DOMException('Full', 'QuotaExceededError');
+    });
+    click('Save chat name');
+    save([{ ...notes, title: 'Elsewhere' }]);
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: LOCAL_MODEL } });
+    fireEvent.change(screen.getByLabelText('Message'), {
+        target: { value: 'Count words: violet' },
+    });
+    click('Send message');
+    expect(read()[0].title).toBe('Chosen');
+    save([{ ...read()[0], title: 'Later' }]);
+    click('New Chat');
+    expect(read()[1].title).toBe('Later');
 });
