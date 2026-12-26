@@ -77,6 +77,7 @@ describe('blocked localStorage access', () => {
             expect(createInitialChatState(undefined, 42)).toEqual({
                 conversations: [{ id: 42, title: 'New Chat', messages: [] }],
                 currentChatId: 42,
+                savedConversations: [],
             });
         } finally {
             if (previous) {
