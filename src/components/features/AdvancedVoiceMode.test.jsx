@@ -63,6 +63,92 @@ describe('AdvancedVoiceMode', () => {
         uninstallSpeechRecognition();
     });
 
+    describe('pending Standard replies', () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            Object.defineProperty(navigator, 'mediaDevices', {
+                configurable: true,
+                value: { getUserMedia: () => new Promise(() => {}) },
+            });
+            vi.stubGlobal('SpeechSynthesisUtterance', class {
+                constructor(text) { this.text = text; }
+            });
+            vi.stubGlobal('speechSynthesis', {
+                cancel: vi.fn(),
+                speak: vi.fn(utterance => queueMicrotask(() => utterance.onend?.())),
+            });
+        });
+
+        afterEach(() => {
+            delete navigator.mediaDevices;
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        });
+
+        it('does not retry or restart listening after clearing a rejected request', async () => {
+            const recognition = installSpeechRecognition();
+            let reject;
+            const request = vi.fn(() => new Promise((_, fail) => { reject = fail; }));
+            vi.stubGlobal('fetch', request);
+            render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+            fireEvent.click(screen.getByText('Switch to Standard'));
+            clickOrb();
+            act(() => recognition.emitFinal('first question'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+            await act(async () => {
+                reject(new Error('cancelled'));
+                await vi.advanceTimersByTimeAsync(600);
+            });
+
+            expect(request).toHaveBeenCalledTimes(1);
+            expect(screen.getByText('Tap to speak')).toBeTruthy();
+            expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['clear', false], ['clear', true], ['mute', false], ['mute', true],
+            ['unmute', false], ['unchanged', false],
+        ])('honours %s while waiting for a reply (fallback: %s)', async (action, fallback) => {
+            const recognition = installSpeechRecognition();
+            let finish;
+            const request = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+            if (fallback) request.mockResolvedValueOnce({ ok: false, status: 503 });
+            vi.stubGlobal('fetch', request);
+
+            render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+            fireEvent.click(screen.getByText('Switch to Standard'));
+            const click = name => fireEvent.click(screen.getByRole('button', { name }));
+            if (action === 'unmute') click('Mute');
+            clickOrb();
+            act(() => recognition.emitFinal('test question'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+            expect(request).toHaveBeenCalledTimes(fallback ? 2 : 1);
+            expect(screen.getByText('test question')).toBeTruthy();
+
+            if (action === 'clear') click('Clear conversation');
+            if (action === 'mute') click('Mute');
+            if (action === 'unmute') click('Unmute');
+            await act(async () => {
+                finish({ ok: true, json: async () => ({ response: 'test answer' }) });
+            });
+
+            if (action === 'clear') {
+                expect(screen.queryByText('test question')).toBeNull();
+                expect(screen.queryByText('test answer')).toBeNull();
+                expect(request.mock.calls.at(-1)[1].signal.aborted).toBe(true);
+            } else {
+                expect(screen.getByText('test answer')).toBeTruthy();
+            }
+            expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(
+                action === 'clear' || action === 'mute' ? 0 : 1
+            );
+        });
+    });
+
     it('releases a microphone granted after voice mode closes', async () => {
         installSpeechRecognition();
         const track = { stop: vi.fn() };
