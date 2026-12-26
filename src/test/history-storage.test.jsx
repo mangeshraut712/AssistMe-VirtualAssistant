@@ -117,3 +117,13 @@ it('retains an explicit rename through a failed save and a subsequent edit', () 
     click('New Chat');
     expect(read()[1].title).toBe('Later');
 });
+
+it.each(['Notes', '  Notes  '])('keeps a newer remote name when confirming %j unchanged', value => {
+    start([notes]);
+    click('Rename chat');
+    fireEvent.change(document.querySelector('[name="chat-title"]'), { target: { value } });
+    const renamed = { ...notes, title: 'Other tab title' };
+    save([renamed]);
+    click('Save chat name');
+    expect(read()).toEqual([renamed]);
+});

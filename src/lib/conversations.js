@@ -73,9 +73,10 @@ export function saveHistory(storage, previous, current, pendingRenames) {
         } else if (local) {
             // A first message can suggest a title, but a user rename takes priority.
             const autoTitle = old.title === DEFAULT_TITLE && saved.title === DEFAULT_TITLE;
+            const changedTitle = local.title !== old.title && pendingRenames.has(saved.id);
             merged.push({
                 ...saved,
-                title: pendingRenames.has(saved.id) || autoTitle ? local.title : saved.title,
+                title: changedTitle || autoTitle ? local.title : saved.title,
                 messages: old.messages === local.messages ? saved.messages : local.messages,
             });
         }
