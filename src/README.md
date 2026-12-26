@@ -77,6 +77,8 @@ await chatService.streamChat({ messages, model, onDelta });
 await knowledgeService.streamArticle({ query, onContent });
 ```
 
+In the main chat, streamed deltas supply the reply text. The final FastAPI `done` event supplies the model name. Its repeated response is not appended, and its estimated token count does not replace provider usage. A blank reply offers Regenerate. Subsequent requests skip blank entries from older saved chats as well.
+
 ### 4. **Constants for Configuration**
 ```javascript
 import { AI_MODELS, FEATURES, STORAGE_KEYS } from '@/constants';
