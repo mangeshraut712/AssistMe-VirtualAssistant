@@ -137,7 +137,11 @@ const ChatItem = ({
                     {...compositionHandlers}
                     onKeyDown={e => {
                         if (isCompositionKey(e)) return;
-                        if (e.key === 'Enter') finishEditing(onSaveEdit);
+                        if (e.key === 'Enter') {
+                            // Focus returns to Rename. Don't activate it with the same Enter.
+                            e.preventDefault();
+                            finishEditing(onSaveEdit);
+                        }
                         if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}
                     onClick={e => e.stopPropagation()}

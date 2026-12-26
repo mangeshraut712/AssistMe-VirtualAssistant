@@ -112,7 +112,7 @@ describe('Sidebar chat rename focus', () => {
         fireEvent.change(input, { target: { value: 'とうきょう' } });
 
         fireEvent.compositionStart(input);
-        fireEvent.keyDown(input, { key, isComposing: true });
+        expect(fireEvent.keyDown(input, { key, isComposing: true })).toBe(true);
         fireEvent.keyDown(input, { key, isComposing: false, keyCode: 229 });
         expect(onRenameChat).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(input);
@@ -165,7 +165,8 @@ describe('Sidebar chat rename focus', () => {
         const input = document.getElementById('chat-rename-1');
         expect(document.activeElement).toBe(input);
         fireEvent.change(input, { target: { value: 'Updated' } });
-        fireEvent.keyDown(input, { key });
+        const allowDefault = fireEvent.keyDown(input, { key });
+        if (shouldSave) expect(allowDefault).toBe(false);
 
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename chat' }));
         if (shouldSave) expect(onRenameChat).toHaveBeenCalledWith(1, 'Updated');
