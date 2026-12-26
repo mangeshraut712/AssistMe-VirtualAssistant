@@ -243,7 +243,7 @@ export async function retry(fn, { maxRetries = 3, delay = 1000, backoff = 2 } = 
 // Android also uses 229 for ordinary keys. Keep the guard local to the
 // field and release it on keyup, blur or the next keydown.
 const composing = new WeakSet();
-const justEnded = new WeakSet();
+const justEnded = new WeakMap();
 
 export const compositionHandlers = {
     onCompositionStart({ currentTarget }) {
@@ -252,7 +252,13 @@ export const compositionHandlers = {
     },
     onCompositionEnd({ currentTarget }) {
         composing.delete(currentTarget);
-        justEnded.add(currentTarget);
+        // A candidate tap has no keyup. Expire the guard after this event
+        // turn so a later Android Enter can submit the committed text.
+        const token = {};
+        justEnded.set(currentTarget, token);
+        setTimeout(() => {
+            if (justEnded.get(currentTarget) === token) justEnded.delete(currentTarget);
+        }, 0);
     },
     onKeyUp({ currentTarget }) {
         justEnded.delete(currentTarget);

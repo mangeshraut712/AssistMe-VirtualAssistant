@@ -133,13 +133,14 @@ describe('Sidebar chat rename focus', () => {
         expect(document.activeElement).toBe(input);
     });
 
-    it.each(['fresh field', 'after key release', 'after blur'])('accepts Android Enter with code 229 (%s)', phase => {
+    it.each(['fresh field', 'after key release', 'after blur', 'after candidate tap'])('accepts Android Enter with code 229 (%s)', async phase => {
         const onRenameChat = vi.fn();
         renderSidebar({ onRenameChat });
         fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
         const input = document.getElementById('chat-rename-1');
         fireEvent.change(input, { target: { value: '東京' } });
         if (phase !== 'fresh field') fireEvent.compositionEnd(input);
+        if (phase === 'after candidate tap') await new Promise(resolve => setTimeout(resolve, 0));
         if (phase === 'after key release') fireEvent.keyUp(input, { key: 'Enter' });
         if (phase === 'after blur') {
             fireEvent.blur(input);
