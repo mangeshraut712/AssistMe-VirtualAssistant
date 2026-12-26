@@ -219,7 +219,6 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     const conversationEndRef = useRef(null);
     const processRef = useRef(null);
 
-
     // ─────────────────────────────────────────────────────────────────────────
     // SPEECH TO TEXT
     // ─────────────────────────────────────────────────────────────────────────
@@ -445,8 +444,8 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
      * This eliminates gaps between chunks for natural-sounding speech
      */
     const playPCMAudioChunks = useCallback(
-        async chunks => {
-            if (!chunks || chunks.length === 0 || isMuted) return;
+        async (chunks, signal) => {
+            if (!chunks?.length || mutedRef.current || signal.aborted) return;
 
             try {
                 const audioCtx = getAudioContext();
@@ -525,17 +524,24 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                 // Play and return promise
                 return new Promise(resolve => {
-                    source.onended = () => {
-                        // Don't close context, reuse it
+                    const finish = () => {
+                        signal.removeEventListener('abort', cancel);
+                        source.onended = null;
                         resolve();
                     };
+                    const cancel = () => {
+                        source.stop();
+                        finish();
+                    };
+                    source.onended = finish;
                     source.start(0);
+                    signal.addEventListener('abort', cancel, { once: true });
                 });
             } catch (error) {
                 console.error('[Voice] PCM audio playback error:', error);
             }
         },
-        [isMuted, getAudioContext]
+        [getAudioContext]
     );
 
     /**
@@ -720,12 +726,13 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                                         // Play all audio chunks at once for smooth, fast playback
                                         if (audioChunks.length > 0) {
                                             setStatus('speaking');
-                                            await playPCMAudioChunks(audioChunks);
+                                            await playPCMAudioChunks(audioChunks, signal);
                                         } else if (finalText) {
                                             setStatus('speaking');
                                             await speak(finalText);
                                         }
 
+                                        if (signal.aborted) return;
                                         cleanup();
                                         resolve({
                                             text: finalText,

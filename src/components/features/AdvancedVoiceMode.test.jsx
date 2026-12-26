@@ -87,6 +87,50 @@ describe('AdvancedVoiceMode', () => {
             vi.useRealTimers();
         });
 
+        it.each(['clear', 'close', 'finish'])('handles %s during Premium playback', async action => {
+            const recognition = installSpeechRecognition();
+            const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+            const socket = { readyState: 1, close: vi.fn() };
+            vi.stubGlobal('confirm', () => true);
+            vi.stubGlobal('AudioContext', class {
+                createBuffer() { return { getChannelData: () => new Float32Array(1) }; }
+                createBufferSource() { return source; }
+                createGain() { return { gain: {}, connect: vi.fn() }; }
+                createDynamicsCompressor() {
+                    return { threshold: {}, knee: {}, ratio: {}, attack: {}, release: {}, connect: vi.fn() };
+                }
+                close() { this.state = 'closed'; }
+            });
+            vi.stubGlobal('WebSocket', class {
+                static OPEN = 1;
+                constructor() { return socket; }
+            });
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ available: true }) })
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ apiKey: 'fixture' }) }));
+            const view = render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+            clickOrb();
+            act(() => recognition.emitFinal('premium question'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+            const serverContent = {
+                modelTurn: { parts: [{ inlineData: { data: 'AAA=' } }] },
+                turnComplete: true,
+            };
+            let playback;
+            act(() => { playback = socket.onmessage({ data: JSON.stringify({ serverContent }) }); });
+            expect(source.start).toHaveBeenCalledTimes(1);
+            if (action === 'clear') {
+                fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+            } else if (action === 'close') {
+                view.rerender(<AdvancedVoiceMode isOpen={false} onClose={vi.fn()} />);
+            } else {
+                act(() => source.onended());
+            }
+            expect(source.stop).toHaveBeenCalledTimes(action === 'finish' ? 0 : 1);
+            await act(async () => { await playback; });
+            expect(socket.close).toHaveBeenCalledTimes(1);
+        });
+
         it.each(['clear', 'close', 'socket', 'fallback'])(
             'handles %s during a Premium turn without reviving a discarded request',
             async action => {
