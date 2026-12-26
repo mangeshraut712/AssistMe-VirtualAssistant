@@ -89,9 +89,10 @@ describe('SpeedtestPanel test run', () => {
     let clock;
     let release;
 
-    const installRun = ({ holdDownload = false, offline = false, lostPings = 0 } = {}) => {
+    const installRun = ({ holdDownload = false, offline = false, lostPings = 0, lastProbe = 0 } = {}) => {
         clock = 0;
         let pingCount = 0;
+        let loaded = 0;
         release = () => {};
         vi.stubGlobal('performance', { now: () => clock });
         vi.stubGlobal(
@@ -119,6 +120,16 @@ describe('SpeedtestPanel test run', () => {
                             }),
                         },
                     };
+                }
+                if (href.includes('/api/speedtest/ping') && init?.method === 'HEAD' && ++loaded === 2 && lastProbe) {
+                    if (lastProbe === Infinity) {
+                        return new Promise(resolve => {
+                            init.signal.addEventListener('abort', () => resolve({ ok: false }), { once: true });
+                        });
+                    }
+                    await new Promise(resolve => setTimeout(resolve, lastProbe));
+                    clock += lastProbe;
+                    return { ok: true };
                 }
                 if (href.includes('/api/speedtest/ping') && init?.method !== 'HEAD') {
                     if (pingCount < lostPings) {
@@ -180,6 +191,61 @@ describe('SpeedtestPanel test run', () => {
         expect(saved.ping).toBe(20);
         expect(saved.jitter).toBe(20);
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does not infer gaming or call quality from missing latency', async () => {
+        installRun({ lostPings: 20 });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        expect(screen.queryByText('Crystal Clear')).toBeNull();
+        expect(screen.queryByText('E-Sports Ready')).toBeNull();
+        expect(screen.queryByText('STABLE')).toBeNull();
+        expect(screen.getByText('Latency unavailable')).toBeTruthy();
+    });
+
+    it('includes a late upload probe before saving the grade', async () => {
+        installRun({ lastProbe: 200 });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const [saved] = JSON.parse(localStorage.getItem('speedtest_v8'));
+        expect(saved.grade).toBe('D');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('finishes without guessing a grade when the upload probe stalls', async () => {
+        installRun({ lastProbe: Infinity });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const [saved] = JSON.parse(localStorage.getItem('speedtest_v8'));
+        expect(saved.grade).toBe('-');
+        expect(saved.up).toBeCloseTo(10.5, 1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('cancels outstanding probes when stopped during finalization', async () => {
+        installRun({ lastProbe: Infinity });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await act(() => vi.advanceTimersByTimeAsync(1300));
+        const signal = fetch.mock.calls.at(-1)[1].signal;
+        expect(signal.aborted).toBe(false);
+        fireEvent.click(screen.getByText('STOP'));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(signal.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(localStorage.getItem('speedtest_v8')).toBeNull();
+    });
+
+    it('centers the idle median between the two middle samples', async () => {
+        installRun();
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const marker = screen.getByRole('img', { name: 'Idle Latency median: 20.0 ms' });
+        expect(marker.style.left).toBe('10%');
     });
 
     it('reports failed latency probes and labels the local analysis honestly', async () => {
