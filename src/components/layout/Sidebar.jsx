@@ -140,7 +140,7 @@ const ChatItem = ({
                         if (e.key === 'Enter') {
                             // Focus returns to Rename. Don't activate it with the same Enter.
                             e.preventDefault();
-                            finishEditing(onSaveEdit);
+                            if (!e.repeat) finishEditing(onSaveEdit);
                         }
                         if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}
@@ -201,6 +201,9 @@ const ChatItem = ({
                         onClick={e => {
                             e.stopPropagation();
                             onStartEdit(chat);
+                        }}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && e.repeat) e.preventDefault();
                         }}
                         ref={renameButtonRef}
                         aria-label="Rename chat"

@@ -150,6 +150,24 @@ describe('Sidebar chat rename focus', () => {
         expect(onRenameChat).toHaveBeenCalledTimes(1);
     });
 
+    it('ignores held Enter across both Rename focus transitions', () => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        const rename = () => screen.getByRole('button', { name: 'Rename chat' });
+        const repeat = { key: 'Enter', repeat: true };
+        fireEvent.click(rename());
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: 'Changed' } });
+        expect(fireEvent.keyDown(input, repeat)).toBe(false);
+        expect(onRenameChat).not.toHaveBeenCalled();
+        fireEvent.keyUp(input, { key: 'Enter' });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onRenameChat).toHaveBeenCalledTimes(1);
+        expect(fireEvent.keyDown(rename(), repeat)).toBe(false);
+        fireEvent.keyUp(rename(), { key: 'Enter' });
+        expect(fireEvent.keyDown(rename(), { key: 'Enter' })).toBe(true);
+    });
+
     it.each([
         ['Escape', false],
         ['Enter', true],
