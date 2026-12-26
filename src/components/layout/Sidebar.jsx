@@ -18,7 +18,7 @@ import {
     PanelLeftClose,
 } from 'lucide-react';
 import Mark from './Mark';
-import { cn } from '@/lib/utils';
+import { cn, compositionHandlers, isCompositionKey } from '@/lib/utils';
 
 // Animation variants
 const sidebarVariants = {
@@ -134,8 +134,14 @@ const ChatItem = ({
                     className="flex-1 bg-transparent text-sm focus:outline-hidden min-w-0"
                     autoFocus
                     autoComplete="off"
+                    {...compositionHandlers}
                     onKeyDown={e => {
-                        if (e.key === 'Enter') finishEditing(onSaveEdit);
+                        if (isCompositionKey(e)) return;
+                        if (e.key === 'Enter') {
+                            // Focus returns to Rename. Don't activate it with the same Enter.
+                            e.preventDefault();
+                            if (!e.repeat) finishEditing(onSaveEdit);
+                        }
                         if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}
                     onClick={e => e.stopPropagation()}
@@ -195,6 +201,9 @@ const ChatItem = ({
                         onClick={e => {
                             e.stopPropagation();
                             onStartEdit(chat);
+                        }}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && e.repeat) e.preventDefault();
                         }}
                         ref={renameButtonRef}
                         aria-label="Rename chat"
