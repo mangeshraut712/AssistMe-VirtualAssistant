@@ -239,7 +239,17 @@ export async function retry(fn, { maxRetries = 3, delay = 1000, backoff = 2 } = 
     throw lastError;
 }
 
-// The IME may send its final keydown after compositionend clears isComposing.
+// Some keyboards report 229 for ordinary keys too. Only use it for the
+// first keydown immediately following compositionend on the same field.
+const compositionEnds = new WeakMap();
+
+export function markCompositionEnd(event) {
+    compositionEnds.set(event.currentTarget, event.timeStamp);
+}
+
 export function isCompositionKey(event) {
-    return event.isComposing || event.keyCode === 229;
+    const ended = compositionEnds.get(event.currentTarget);
+    compositionEnds.delete(event.currentTarget);
+    const elapsed = event.timeStamp - ended;
+    return event.nativeEvent.isComposing || (event.keyCode === 229 && elapsed >= 0 && elapsed < 50);
 }

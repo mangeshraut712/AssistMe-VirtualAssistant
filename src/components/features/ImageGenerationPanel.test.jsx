@@ -44,7 +44,7 @@ describe('ImageGenerationPanel prompt box', () => {
         expect(fireEvent.keyDown(input, confirm)).toBe(true);
         expect(request).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { value: '東京' } });
-        fireEvent.keyDown(input, { key: 'Enter' });
+        fireEvent.keyDown(input, confirm);
 
         await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     });

@@ -31,7 +31,7 @@ import {
     Crown,
     Trash2,
 } from 'lucide-react';
-import { cn, isCompositionKey } from '@/lib/utils';
+import { cn, isCompositionKey, markCompositionEnd } from '@/lib/utils';
 
 const COPY_LINK_ERROR = 'Could not copy the image link. Open the image to copy its URL.';
 
@@ -685,8 +685,9 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                                 type="text"
                                 value={prompt}
                                 onChange={e => setPrompt(e.target.value)}
+                                onCompositionEnd={markCompositionEnd}
                                 onKeyDown={e => {
-                                    if (e.key === 'Enter' && !isCompositionKey(e.nativeEvent)) {
+                                    if (!isCompositionKey(e) && e.key === 'Enter') {
                                         handleGenerate();
                                     }
                                 }}
