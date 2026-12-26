@@ -12,6 +12,22 @@ describe('GrokipediaPanel', () => {
         vi.unstubAllGlobals();
     });
 
+    it('submits only after composition is complete', async () => {
+        const request = vi.fn(() => Promise.reject(new Error('offline')));
+        vi.stubGlobal('fetch', request);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        render(<GrokipediaPanel isOpen onClose={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Search anything...');
+        fireEvent.change(input, { target: { value: 'とうきょう' } });
+
+        expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true);
+        expect(request).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { value: '東京' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    });
+
     it('shows saved searches loaded during the initial render', () => {
         localStorage.setItem(
             'grokipedia-history-v3',

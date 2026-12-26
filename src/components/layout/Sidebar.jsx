@@ -135,6 +135,7 @@ const ChatItem = ({
                     autoFocus
                     autoComplete="off"
                     onKeyDown={e => {
+                        if (e.nativeEvent.isComposing) return;
                         if (e.key === 'Enter') finishEditing(onSaveEdit);
                         if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}

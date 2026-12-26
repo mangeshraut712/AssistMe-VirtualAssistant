@@ -685,7 +685,11 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                                 type="text"
                                 value={prompt}
                                 onChange={e => setPrompt(e.target.value)}
-                                onKeyDown={e => e.key === 'Enter' && handleGenerate()}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                        handleGenerate();
+                                    }
+                                }}
                                 placeholder="Describe your imagination..."
                                 className="flex-1 bg-transparent border-none placeholder:text-muted-foreground/60 focus:outline-hidden h-12 text-base"
                                 disabled={isGenerating}

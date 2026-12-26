@@ -104,6 +104,20 @@ describe('Sidebar chat rename focus', () => {
         expect(screen.getByRole('button', { name: 'Open Pantry' })).toBeTruthy();
     });
 
+    it.each(['Enter', 'Escape'])('keeps renaming during IME %s', key => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: 'とうきょう' } });
+
+        fireEvent.keyDown(input, { key, isComposing: true });
+
+        expect(onRenameChat).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(input);
+        expect(input.value).toBe('とうきょう');
+    });
+
     it.each([
         ['Escape', false],
         ['Enter', true],
