@@ -63,7 +63,7 @@ describe('AdvancedVoiceMode', () => {
         uninstallSpeechRecognition();
     });
 
-    describe('pending Standard replies', () => {
+    describe('pending voice replies', () => {
         beforeEach(() => {
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -86,6 +86,52 @@ describe('AdvancedVoiceMode', () => {
             vi.unstubAllGlobals();
             vi.useRealTimers();
         });
+
+        it.each(['clear', 'close', 'socket', 'fallback'])(
+            'handles %s during a Premium turn without reviving a discarded request',
+            async action => {
+                const recognition = installSpeechRecognition();
+                vi.stubGlobal('confirm', () => true);
+                let finish;
+                const request = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+                const socket = { readyState: 1, close: vi.fn() };
+                if (action === 'socket') {
+                    vi.stubGlobal('WebSocket', class {
+                        static OPEN = 1;
+                        constructor() { return socket; }
+                    });
+                    request.mockResolvedValueOnce({ ok: true, json: async () => ({ available: true }) });
+                    request.mockResolvedValueOnce({ ok: true, json: async () => ({ apiKey: 'fixture' }) });
+                }
+                vi.stubGlobal('fetch', request);
+                const view = render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+                clickOrb();
+                act(() => recognition.emitFinal('premium question'));
+                await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+                expect(request.mock.calls[0][0]).toContain('/api/gemini/status');
+
+                if (action === 'close') view.rerender(<AdvancedVoiceMode isOpen={false} onClose={vi.fn()} />);
+                else if (action !== 'fallback') {
+                    fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+                }
+                await act(async () => {
+                    if (action === 'socket') socket.onerror?.();
+                    else finish({ ok: true, json: async () => ({ available: false }) });
+                });
+                if (action === 'fallback') {
+                    expect(request).toHaveBeenCalledTimes(2);
+                    await act(async () => {
+                        finish({ ok: true, json: async () => ({ response: 'fallback result' }) });
+                    });
+                    expect(screen.getByText('fallback result')).toBeTruthy();
+                    return;
+                }
+                expect(request).toHaveBeenCalledTimes(action === 'socket' ? 2 : 1);
+                if (action === 'socket') expect(socket.close).toHaveBeenCalledTimes(1);
+                else expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+                expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+            }
+        );
 
         it('does not retry or restart listening after clearing a rejected request', async () => {
             const recognition = installSpeechRecognition();

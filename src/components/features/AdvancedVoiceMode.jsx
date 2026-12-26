@@ -202,22 +202,23 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         mutedRef.current = isMuted;
     }, [isMuted]);
 
-    const discardStandardReply = useCallback(() => {
+    const discardPendingReply = useCallback(() => {
         clearTimeout(restartTimerRef.current);
         const turn = activeTurnRef.current;
-        if (!turn?.controller) return;
+        if (!turn) return;
         activeTurnRef.current = null;
-        turn.controller.abort();
+        turn.controller?.abort();
+        setAiStreamingText('');
         window.speechSynthesis?.cancel();
     }, []);
 
     useEffect(() => {
-        if (isOpen) return discardStandardReply;
-    }, [isOpen, discardStandardReply]);
+        if (isOpen) return discardPendingReply;
+    }, [isOpen, discardPendingReply]);
 
     const conversationEndRef = useRef(null);
     const processRef = useRef(null);
-    const wsRef = useRef(null);
+
 
     // ─────────────────────────────────────────────────────────────────────────
     // SPEECH TO TEXT
@@ -569,20 +570,21 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     // ─────────────────────────────────────────────────────────────────────────
 
     const connectToGeminiLive = useCallback(
-        text => {
+        (text, signal) => {
             return new Promise((resolve, reject) => {
                 (async () => {
                     try {
                         const keyResponse = await fetch(joinApiUrl(backendUrl, '/api/gemini/key'), {
                             headers: localAppHeaders(backendUrl),
+                            signal,
                         });
                         if (!keyResponse.ok) throw new Error('Failed to get API key');
                         const { apiKey } = await keyResponse.json();
                         if (!apiKey) throw new Error('API key not configured');
 
+                        if (signal.aborted) return resolve();
                         const wsUrl = `${CONFIG.GEMINI_WS_URL}?key=${apiKey}`;
                         const ws = new WebSocket(wsUrl);
-                        wsRef.current = ws;
 
                         let isSetupComplete = false;
                         let accumulatedText = '';
@@ -591,9 +593,15 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                         const cleanup = () => {
                             if (timeoutId) clearTimeout(timeoutId);
-                            if (ws.readyState === WebSocket.OPEN) ws.close();
-                            wsRef.current = null;
+                            signal.removeEventListener('abort', cancel);
+                            ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+                            if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
                         };
+                        const cancel = () => {
+                            cleanup();
+                            resolve();
+                        };
+                        signal.addEventListener('abort', cancel, { once: true });
 
                         timeoutId = setTimeout(() => {
                             cleanup();
@@ -634,6 +642,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                                     textData = event.data;
                                 }
 
+                                if (signal.aborted || ws.onmessage === null) return;
                                 const data = JSON.parse(textData);
 
                                 if (data.setupComplete) {
@@ -883,6 +892,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             try {
                 // Add timeout to prevent hanging
                 const controller = new AbortController();
+                turn.controller = controller;
                 const timeoutId = setTimeout(() => controller.abort(), 5000);
 
                 try {
@@ -897,6 +907,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                     const statusData = await statusRes.json();
 
+                    if (activeTurnRef.current !== turn) return;
                     if (!statusData.available) {
                         setErrorMessage('Premium unavailable. Using standard mode.');
                         setTimeout(() => setErrorMessage(''), 3000);
@@ -905,6 +916,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     }
                 } catch (fetchErr) {
                     clearTimeout(timeoutId);
+                    if (activeTurnRef.current !== turn) return;
                     console.error('[Voice] Status check failed:', fetchErr.message);
                     // If status check fails, fall back to standard mode
                     setErrorMessage('Server unavailable. Using browser voice.');
@@ -913,8 +925,9 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     return;
                 }
 
-                await connectToGeminiLive(text);
+                await connectToGeminiLive(text, controller.signal);
             } catch (err) {
+                if (activeTurnRef.current !== turn) return;
                 console.error('[Voice] Premium error:', err.message);
                 setErrorMessage('Falling back to standard mode.');
                 setTimeout(() => setErrorMessage(''), 3000);
@@ -1045,7 +1058,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
     const clearConversation = () => {
         if (confirm('Clear conversation history?')) {
-            discardStandardReply();
+            discardPendingReply();
             setConversation([]);
             setTranscript('');
             setStatus('idle');
@@ -1680,8 +1693,8 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                                 type="button"
                                 whileTap={{ scale: 0.95 }}
                                 onClick={() => {
-                                    if (activeTurnRef.current?.controller) setStatus('idle');
-                                    discardStandardReply();
+                                    if (activeTurnRef.current) setStatus('idle');
+                                    discardPendingReply();
                                     setConversation([]);
                                 }}
                                 aria-label="Clear conversation"
