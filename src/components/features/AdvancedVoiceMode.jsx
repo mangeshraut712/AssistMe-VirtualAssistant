@@ -194,17 +194,38 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     const levelFrameRef = useRef(null);
     const streamRef = useRef(null);
     const silenceTimerRef = useRef(null);
-    const isProcessingRef = useRef(false);
+    const activeTurnRef = useRef(null);
+    const restartTimerRef = useRef(null);
+    const mutedRef = useRef(isMuted);
+
+    useEffect(() => {
+        mutedRef.current = isMuted;
+    }, [isMuted]);
+
+    const discardPendingReply = useCallback(() => {
+        clearTimeout(restartTimerRef.current);
+        const turn = activeTurnRef.current;
+        if (!turn) return;
+        activeTurnRef.current = null;
+        turn.controller?.abort();
+        setAiStreamingText('');
+        window.speechSynthesis?.cancel();
+    }, []);
+
+    useEffect(() => {
+        if (isOpen) return discardPendingReply;
+    }, [isOpen, discardPendingReply]);
+
     const conversationEndRef = useRef(null);
     const processRef = useRef(null);
-    const wsRef = useRef(null);
 
     // ─────────────────────────────────────────────────────────────────────────
     // SPEECH TO TEXT
     // ─────────────────────────────────────────────────────────────────────────
 
     const startListening = useCallback(() => {
-        if (typeof window === 'undefined' || isProcessingRef.current) return;
+        if (typeof window === 'undefined' || activeTurnRef.current) return;
+        clearTimeout(restartTimerRef.current);
 
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
@@ -423,8 +444,8 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
      * This eliminates gaps between chunks for natural-sounding speech
      */
     const playPCMAudioChunks = useCallback(
-        async chunks => {
-            if (!chunks || chunks.length === 0 || isMuted) return;
+        async (chunks, signal) => {
+            if (!chunks?.length || mutedRef.current || signal.aborted) return;
 
             try {
                 const audioCtx = getAudioContext();
@@ -503,17 +524,24 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                 // Play and return promise
                 return new Promise(resolve => {
-                    source.onended = () => {
-                        // Don't close context, reuse it
+                    const finish = () => {
+                        signal.removeEventListener('abort', cancel);
+                        source.onended = null;
                         resolve();
                     };
+                    const cancel = () => {
+                        source.stop();
+                        finish();
+                    };
+                    source.onended = finish;
                     source.start(0);
+                    signal.addEventListener('abort', cancel, { once: true });
                 });
             } catch (error) {
                 console.error('[Voice] PCM audio playback error:', error);
             }
         },
-        [isMuted, getAudioContext]
+        [getAudioContext]
     );
 
     /**
@@ -522,7 +550,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
     const speak = useCallback(
         async text => {
-            if (!text || isMuted) return;
+            if (!text || mutedRef.current) return;
 
             if (!window.speechSynthesis) return;
             window.speechSynthesis.cancel();
@@ -540,7 +568,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                 setTimeout(resolve, 15000);
             });
         },
-        [isMuted]
+        []
     );
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -548,20 +576,21 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     // ─────────────────────────────────────────────────────────────────────────
 
     const connectToGeminiLive = useCallback(
-        text => {
+        (text, signal) => {
             return new Promise((resolve, reject) => {
                 (async () => {
                     try {
                         const keyResponse = await fetch(joinApiUrl(backendUrl, '/api/gemini/key'), {
                             headers: localAppHeaders(backendUrl),
+                            signal,
                         });
                         if (!keyResponse.ok) throw new Error('Failed to get API key');
                         const { apiKey } = await keyResponse.json();
                         if (!apiKey) throw new Error('API key not configured');
 
+                        if (signal.aborted) return resolve();
                         const wsUrl = `${CONFIG.GEMINI_WS_URL}?key=${apiKey}`;
                         const ws = new WebSocket(wsUrl);
-                        wsRef.current = ws;
 
                         let isSetupComplete = false;
                         let accumulatedText = '';
@@ -570,9 +599,15 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                         const cleanup = () => {
                             if (timeoutId) clearTimeout(timeoutId);
-                            if (ws.readyState === WebSocket.OPEN) ws.close();
-                            wsRef.current = null;
+                            signal.removeEventListener('abort', cancel);
+                            ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+                            if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
                         };
+                        const cancel = () => {
+                            cleanup();
+                            resolve();
+                        };
+                        signal.addEventListener('abort', cancel, { once: true });
 
                         timeoutId = setTimeout(() => {
                             cleanup();
@@ -613,6 +648,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                                     textData = event.data;
                                 }
 
+                                if (signal.aborted || ws.onmessage === null) return;
                                 const data = JSON.parse(textData);
 
                                 if (data.setupComplete) {
@@ -690,12 +726,13 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                                         // Play all audio chunks at once for smooth, fast playback
                                         if (audioChunks.length > 0) {
                                             setStatus('speaking');
-                                            await playPCMAudioChunks(audioChunks);
+                                            await playPCMAudioChunks(audioChunks, signal);
                                         } else if (finalText) {
                                             setStatus('speaking');
                                             await speak(finalText);
                                         }
 
+                                        if (signal.aborted) return;
                                         cleanup();
                                         resolve({
                                             text: finalText,
@@ -741,7 +778,8 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     // ─────────────────────────────────────────────────────────────────────────
 
     const processStandard = useCallback(
-        async text => {
+        async (text, turn) => {
+            if (activeTurnRef.current !== turn) return;
             // Build conversation history for context
             const conversationHistory = conversation.map(msg => ({
                 role: msg.role,
@@ -758,6 +796,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             try {
                 // Add timeout protection
                 const controller = new AbortController();
+                turn.controller = controller;
                 const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s max
 
                 try {
@@ -784,6 +823,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     }
 
                     const data = await chatResponse.json();
+                    if (activeTurnRef.current !== turn) return;
 
                     if (data.response) {
                         const cleanText = cleanResponseText(data.response);
@@ -804,11 +844,13 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     throw fetchErr;
                 }
             } catch (err) {
+                if (activeTurnRef.current !== turn) return;
                 console.error('[Voice] Standard mode error:', err);
 
                 // Try fallback model with same non-streaming approach
                 try {
                     const fallbackController = new AbortController();
+                    turn.controller = fallbackController;
                     const fallbackTimeout = setTimeout(() => fallbackController.abort(), 10000);
 
                     const fallbackResponse = await fetch(joinApiUrl(backendUrl, '/api/chat'), {
@@ -830,6 +872,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     clearTimeout(fallbackTimeout);
 
                     const fallbackData = await fallbackResponse.json();
+                    if (activeTurnRef.current !== turn) return;
                     if (fallbackData.response) {
                         const cleanText = cleanResponseText(fallbackData.response);
                         if (cleanText) {
@@ -841,6 +884,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     }
                     throw new Error('Fallback failed', { cause: err });
                 } catch (fallbackErr) {
+                    if (activeTurnRef.current !== turn) return;
                     console.error('[Voice] Fallback error:', fallbackErr);
                     setErrorMessage('Unable to connect. Please try again.');
                     throw fallbackErr;
@@ -851,10 +895,11 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     );
 
     const processPremium = useCallback(
-        async text => {
+        async (text, turn) => {
             try {
                 // Add timeout to prevent hanging
                 const controller = new AbortController();
+                turn.controller = controller;
                 const timeoutId = setTimeout(() => controller.abort(), 5000);
 
                 try {
@@ -869,28 +914,31 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
                     const statusData = await statusRes.json();
 
+                    if (activeTurnRef.current !== turn) return;
                     if (!statusData.available) {
                         setErrorMessage('Premium unavailable. Using standard mode.');
                         setTimeout(() => setErrorMessage(''), 3000);
-                        await processStandard(text);
+                        await processStandard(text, turn);
                         return;
                     }
                 } catch (fetchErr) {
                     clearTimeout(timeoutId);
+                    if (activeTurnRef.current !== turn) return;
                     console.error('[Voice] Status check failed:', fetchErr.message);
                     // If status check fails, fall back to standard mode
                     setErrorMessage('Server unavailable. Using browser voice.');
                     setTimeout(() => setErrorMessage(''), 3000);
-                    await processStandard(text);
+                    await processStandard(text, turn);
                     return;
                 }
 
-                await connectToGeminiLive(text);
+                await connectToGeminiLive(text, controller.signal);
             } catch (err) {
+                if (activeTurnRef.current !== turn) return;
                 console.error('[Voice] Premium error:', err.message);
                 setErrorMessage('Falling back to standard mode.');
                 setTimeout(() => setErrorMessage(''), 3000);
-                await processStandard(text);
+                await processStandard(text, turn);
             }
         },
         [processStandard, connectToGeminiLive, backendUrl]
@@ -898,24 +946,28 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
     const processUserInput = useCallback(
         async text => {
-            if (!text || isProcessingRef.current) return;
-            isProcessingRef.current = true;
+            if (!text || activeTurnRef.current) return;
+            const turn = { controller: null };
+            activeTurnRef.current = turn;
             setStatus('processing');
             setConversation(p => [...p, { role: 'user', content: text }]);
             setTranscript('');
 
             try {
-                if (isPremium) await processPremium(text);
-                else await processStandard(text);
+                if (isPremium) await processPremium(text, turn);
+                else await processStandard(text, turn);
             } catch (error) {
+                if (activeTurnRef.current !== turn) return;
                 setErrorMessage(error.message);
                 setStatus('error');
             } finally {
-                isProcessingRef.current = false;
-                setStatus('idle');
-                setTimeout(() => {
-                    if (status !== 'error') startListening();
-                }, 500);
+                if (activeTurnRef.current === turn) {
+                    activeTurnRef.current = null;
+                    setStatus('idle');
+                    restartTimerRef.current = setTimeout(() => {
+                        if (status !== 'error') startListening();
+                    }, 500);
+                }
             }
         },
         [isPremium, startListening, status, processPremium, processStandard]
@@ -1013,6 +1065,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
     const clearConversation = () => {
         if (confirm('Clear conversation history?')) {
+            discardPendingReply();
             setConversation([]);
             setTranscript('');
             setStatus('idle');
@@ -1646,7 +1699,11 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                             <motion.button
                                 type="button"
                                 whileTap={{ scale: 0.95 }}
-                                onClick={() => setConversation([])}
+                                onClick={() => {
+                                    if (activeTurnRef.current) setStatus('idle');
+                                    discardPendingReply();
+                                    setConversation([]);
+                                }}
                                 aria-label="Clear conversation"
                                 className="p-3 rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-red-100 dark:hover:bg-red-500/20 hover:text-red-600 dark:hover:text-red-400 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
                             >
