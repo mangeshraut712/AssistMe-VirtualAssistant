@@ -245,31 +245,34 @@ export async function retry(fn, { maxRetries = 3, delay = 1000, backoff = 2 } = 
 const composing = new WeakSet();
 const justEnded = new WeakMap();
 
+function clearConfirmation(field) {
+    clearTimeout(justEnded.get(field));
+    return justEnded.delete(field);
+}
+
 export const compositionHandlers = {
     onCompositionStart({ currentTarget }) {
-        justEnded.delete(currentTarget);
+        clearConfirmation(currentTarget);
         composing.add(currentTarget);
     },
     onCompositionEnd({ currentTarget }) {
         composing.delete(currentTarget);
         // A candidate tap has no keyup. Expire the guard after this event
         // turn so a later Android Enter can submit the committed text.
-        const token = {};
-        justEnded.set(currentTarget, token);
-        setTimeout(() => {
-            if (justEnded.get(currentTarget) === token) justEnded.delete(currentTarget);
-        }, 0);
+        clearConfirmation(currentTarget);
+        const timer = setTimeout(() => justEnded.delete(currentTarget), 0);
+        justEnded.set(currentTarget, timer);
     },
     onKeyUp({ currentTarget }) {
-        justEnded.delete(currentTarget);
+        clearConfirmation(currentTarget);
     },
     onBlurCapture({ currentTarget }) {
         composing.delete(currentTarget);
-        justEnded.delete(currentTarget);
+        clearConfirmation(currentTarget);
     },
 };
 
 export function isCompositionKey({ currentTarget, nativeEvent, keyCode }) {
-    const ended = justEnded.delete(currentTarget);
+    const ended = clearConfirmation(currentTarget);
     return nativeEvent.isComposing || composing.has(currentTarget) || (ended && keyCode === 229);
 }
