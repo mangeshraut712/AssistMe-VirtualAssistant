@@ -239,17 +239,31 @@ export async function retry(fn, { maxRetries = 3, delay = 1000, backoff = 2 } = 
     throw lastError;
 }
 
-// Some keyboards report 229 for ordinary keys too. Only use it for the
-// first keydown immediately following compositionend on the same field.
-const compositionEnds = new WeakMap();
+// Safari can dispatch the confirming 229 keydown after compositionend.
+// Android also uses 229 for ordinary keys. Keep the guard local to the
+// field and release it on keyup, blur or the next keydown.
+const composing = new WeakSet();
+const justEnded = new WeakSet();
 
-export function markCompositionEnd(event) {
-    compositionEnds.set(event.currentTarget, event.timeStamp);
-}
+export const compositionHandlers = {
+    onCompositionStart({ currentTarget }) {
+        justEnded.delete(currentTarget);
+        composing.add(currentTarget);
+    },
+    onCompositionEnd({ currentTarget }) {
+        composing.delete(currentTarget);
+        justEnded.add(currentTarget);
+    },
+    onKeyUp({ currentTarget }) {
+        justEnded.delete(currentTarget);
+    },
+    onBlurCapture({ currentTarget }) {
+        composing.delete(currentTarget);
+        justEnded.delete(currentTarget);
+    },
+};
 
-export function isCompositionKey(event) {
-    const ended = compositionEnds.get(event.currentTarget);
-    compositionEnds.delete(event.currentTarget);
-    const elapsed = event.timeStamp - ended;
-    return event.nativeEvent.isComposing || (event.keyCode === 229 && elapsed >= 0 && elapsed < 50);
+export function isCompositionKey({ currentTarget, nativeEvent, keyCode }) {
+    const ended = justEnded.delete(currentTarget);
+    return nativeEvent.isComposing || composing.has(currentTarget) || (ended && keyCode === 229);
 }

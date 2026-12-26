@@ -26,7 +26,7 @@ describe('GrokipediaPanel', () => {
         expect(fireEvent.keyDown(input, confirm)).toBe(true);
         expect(request).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { value: '東京' } });
-        fireEvent.keyDown(input, confirm);
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
 
         await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     });

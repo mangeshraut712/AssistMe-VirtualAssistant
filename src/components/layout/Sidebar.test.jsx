@@ -111,17 +111,42 @@ describe('Sidebar chat rename focus', () => {
         const input = document.getElementById('chat-rename-1');
         fireEvent.change(input, { target: { value: 'とうきょう' } });
 
+        fireEvent.compositionStart(input);
         fireEvent.keyDown(input, { key, isComposing: true });
-
-        fireEvent.compositionEnd(input);
         fireEvent.keyDown(input, { key, isComposing: false, keyCode: 229 });
         expect(onRenameChat).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(input);
         expect(input.value).toBe('とうきょう');
+    });
 
-        fireEvent.keyDown(input, { key, isComposing: false, keyCode: 229 });
-        expect(onRenameChat).toHaveBeenCalledTimes(key === 'Enter' ? 1 : 0);
-        expect(document.activeElement).not.toBe(input);
+    it('ignores a Safari confirmation with an inconsistent timestamp', () => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: '東京' } });
+        fireEvent.compositionEnd(input);
+        const event = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true });
+        Object.defineProperty(event, 'timeStamp', { value: 9999999999999 });
+        fireEvent(input, event);
+        expect(onRenameChat).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(input);
+    });
+
+    it.each(['fresh field', 'after key release', 'after blur'])('accepts Android Enter with code 229 (%s)', phase => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: '東京' } });
+        if (phase !== 'fresh field') fireEvent.compositionEnd(input);
+        if (phase === 'after key release') fireEvent.keyUp(input, { key: 'Enter' });
+        if (phase === 'after blur') {
+            fireEvent.blur(input);
+            fireEvent.focus(input);
+        }
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+        expect(onRenameChat).toHaveBeenCalledTimes(1);
     });
 
     it.each([

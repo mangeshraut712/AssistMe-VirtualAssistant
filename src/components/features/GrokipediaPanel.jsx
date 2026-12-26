@@ -42,7 +42,7 @@ import { createApiClient } from '@/lib/apiClient';
 import { renderGrokipediaMarkdown, tocHeadingId } from '@/lib/grokipediaMarkdown';
 import { createSseReader } from '@/lib/sse';
 import { isSafeHttpUrl, joinApiUrl } from '@/lib/urls';
-import { cn, copyToClipboard, isCompositionKey, markCompositionEnd } from '@/lib/utils';
+import { cn, copyToClipboard, compositionHandlers, isCompositionKey } from '@/lib/utils';
 import { useLocalStorage } from '@/lib/hooks';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -900,7 +900,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                                 value={searchTerm}
                                                 aria-label="Search knowledge"
                                                 onChange={e => setSearchTerm(e.target.value)}
-                                                onCompositionEnd={markCompositionEnd}
+                                                {...compositionHandlers}
                                                 onKeyDown={handleKeySearch}
                                                 onFocus={() => setShowHistory(true)}
                                                 onBlur={() =>
