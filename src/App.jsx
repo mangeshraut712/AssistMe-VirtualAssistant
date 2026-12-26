@@ -384,7 +384,9 @@ function App() {
             await api.streamChat({
                 // Never include local tool inputs or outputs in a later model request.
                 messages: history
-                    .filter(msg => !msg.metadata?.local && !msg.metadata?.failed)
+                    .filter(
+                        msg => !msg.metadata?.local && !msg.metadata?.failed && msg.content.trim()
+                    )
                     .map(msg => ({ role: msg.role, content: msg.content })),
                 model: selectedModel,
                 preferred_language: settings.language,
@@ -397,12 +399,17 @@ function App() {
                     metadata = meta;
                     paint();
                 },
+                onDone: ({ model }) => {
+                    if (typeof model !== 'string' || !model.trim()) return;
+                    metadata = { ...metadata, model: model.trim() };
+                    paint();
+                },
                 onError: err => {
                     const message = typeof err === 'string' ? err : err?.message || 'Stream error';
                     throw new Error(message);
                 },
             });
-            if (!assistantContent) throw new Error('Empty reply');
+            if (!assistantContent.trim()) throw new Error('Empty reply');
         } catch (error) {
             console.error('Chat error:', error);
             updateCurrentChatMessages([
