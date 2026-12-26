@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
-import { createInitialChatState, trimForRegenerate } from './lib/conversations';
+import { createInitialChatState, saveHistory, trimForRegenerate } from './lib/conversations';
 import { createApiClient } from './lib/apiClient';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -136,11 +136,14 @@ function App() {
     const [conversations, setConversations] = useState(chatSeed.conversations);
     const [currentChatId, setCurrentChatId] = useState(chatSeed.currentChatId);
 
-    // Save to localStorage
+    const lastSaved = useRef(chatSeed.savedConversations);
     useEffect(() => {
         try {
-            localStorage.setItem('conversations', JSON.stringify(conversations));
-            localStorage.setItem('currentChatId', currentChatId);
+            const saved = saveHistory(localStorage, lastSaved.current, conversations);
+            lastSaved.current = conversations;
+            if (saved.some(chat => chat.id === currentChatId)) {
+                localStorage.setItem('currentChatId', currentChatId);
+            }
         } catch (error) {
             console.warn('Unable to save conversations:', error);
         }

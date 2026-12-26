@@ -29,10 +29,8 @@ function sanitizeConversation(conversation, index) {
     return { id, title, messages };
 }
 
-export function loadStoredConversations(storage) {
+function parseHistory(saved) {
     try {
-        const store = storage ?? globalThis.localStorage;
-        const saved = store?.getItem('conversations');
         if (!saved) return null;
         const parsed = JSON.parse(saved);
         if (!Array.isArray(parsed)) return null;
@@ -41,6 +39,47 @@ export function loadStoredConversations(storage) {
     } catch {
         return null;
     }
+}
+
+export function loadStoredConversations(storage) {
+    try {
+        return parseHistory((storage ?? globalThis.localStorage)?.getItem('conversations'));
+    } catch {
+        return null;
+    }
+}
+
+// The editor replaces changed objects and retains the rest by reference.
+// Compare against this tab's last successful save, never against a foreign snapshot.
+export function saveHistory(storage, previous, current) {
+    // Let blocked reads propagate. An unreadable history is not an empty one.
+    const latest = parseHistory(storage.getItem('conversations')) ?? [];
+    if (previous === current) return latest;
+
+    const before = new Map(previous.map(chat => [chat.id, chat]));
+    const after = new Map(current.map(chat => [chat.id, chat]));
+    const storedIds = new Set(latest.map(chat => chat.id));
+    const merged = current.filter(chat => {
+        if (storedIds.has(chat.id)) return false;
+        const old = before.get(chat.id);
+        // Preserve new messages but don't restore unrelated, remotely deleted chats.
+        return !old || old.messages !== chat.messages;
+    });
+    for (const saved of latest) {
+        const old = before.get(saved.id);
+        const local = after.get(saved.id);
+        if (!old) {
+            merged.push(saved);
+        } else if (local) {
+            merged.push({
+                ...saved,
+                title: old.title === local.title ? saved.title : local.title,
+                messages: old.messages === local.messages ? saved.messages : local.messages,
+            });
+        }
+    }
+    storage.setItem('conversations', JSON.stringify(merged));
+    return merged;
 }
 
 export function createInitialChatState(storage, now = Date.now()) {
@@ -59,7 +98,7 @@ export function createInitialChatState(storage, now = Date.now()) {
     } catch {
         currentChatId = conversations[0].id;
     }
-    return { conversations, currentChatId };
+    return { conversations, currentChatId, savedConversations: stored ?? [] };
 }
 
 /**
