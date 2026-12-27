@@ -72,6 +72,7 @@ A professional-grade network diagnostic tool.
 - **Neural Diagnostics:** Analyzes connection quality for specific use cases (Gaming, 4K Streaming).
 - **Granular Metrics:** Measures Jitter, Bufferbloat, and Packet Loss alongside speed.
 - **Real-time Graphs:** Visualization of TCP stream stability.
+- **Recent Tests** shows the latest three runs. Choose **View All** to see up to 100 runs saved in this browser, then **Show Less** to collapse the list.
 
 ### JSON formatter
 

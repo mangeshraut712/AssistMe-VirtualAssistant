@@ -53,6 +53,8 @@ const saveTest = r => {
         return [];
     }
 };
+const RECENT_TEST_LIMIT = 3;
+
 const getHistory = () => {
     try {
         return JSON.parse(localStorage.getItem('speedtest_v8') || '[]');
@@ -376,6 +378,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     const [uploadChart, setUploadChart] = useState(new Array(40).fill({ val: 0 }));
     const [latencyData, setLatencyData] = useState({ unloaded: [], download: [], upload: [] });
     const [history, setHistory] = useState(getHistory);
+    const [historyExpanded, setHistoryExpanded] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(isOpen);
     const [aiAnalysis, setAiAnalysis] = useState(null);
     const [isGeneratingAI, setIsGeneratingAI] = useState(false);
@@ -430,6 +433,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
     if (isOpen !== historyOpen) {
         setHistoryOpen(isOpen);
+        setHistoryExpanded(false);
         if (isOpen) setHistory(getHistory());
     }
 
@@ -1469,9 +1473,20 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                         <GlassCard className="p-6">
                             <div className="flex items-center justify-between mb-6">
                                 <h3 className="font-bold">Recent Tests</h3>
-                                <button className="text-xs font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1">
-                                    VIEW ALL <ArrowDown className="h-3 w-3" />
-                                </button>
+                                {history.length > RECENT_TEST_LIMIT && (
+                                    <button
+                                        type="button"
+                                        aria-expanded={historyExpanded}
+                                        onClick={() => setHistoryExpanded(open => !open)}
+                                        className="text-xs font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1"
+                                    >
+                                        {historyExpanded ? 'SHOW LESS' : 'VIEW ALL'}
+                                        <ArrowDown
+                                            aria-hidden="true"
+                                            className={`h-3 w-3 ${historyExpanded ? 'rotate-180' : ''}`}
+                                        />
+                                    </button>
+                                )}
                             </div>
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-sm">
@@ -1485,7 +1500,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                                        {history.slice(0, 3).map(h => (
+                                        {(historyExpanded ? history : history.slice(0, RECENT_TEST_LIMIT)).map(h => (
                                             <tr key={h.id} className="group">
                                                 <td className="py-3 text-neutral-500">
                                                     {new Date(h.date).toLocaleDateString()}

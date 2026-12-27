@@ -57,9 +57,48 @@ describe('SpeedtestPanel', () => {
 
         expect(screen.getByText('Speedtest Ultra')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Close speed test' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /view all/i })).toBeNull();
         expect(screen.getByText('123.4')).toBeTruthy();
         expect(screen.getByText('45.6')).toBeTruthy();
         expect(screen.getByText('A+')).toBeTruthy();
+    });
+
+    it('hides View All when exactly three saved runs fit', () => {
+        const runs = [1, 2, 3].map(id => ({
+            id, date: '2026-01-15T12:00:00.000Z', down: id, up: 20, ping: 12, grade: 'A',
+        }));
+        localStorage.setItem('speedtest_v8', JSON.stringify(runs));
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        expect(screen.queryByRole('button', { name: /view all/i })).toBeNull();
+    });
+
+    it('expands all saved runs and restores the compact view on reopen', () => {
+        const history = Array.from({ length: 100 }, (_, id) => ({
+            id,
+            date: '2026-01-15T12:00:00.000Z',
+            down: 1000 - id,
+            up: 40,
+            ping: 12,
+            grade: 'A',
+        }));
+        localStorage.setItem('speedtest_v8', JSON.stringify(history));
+        const view = render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        const toggle = screen.getByRole('button', { name: /view all/i });
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        fireEvent.click(toggle);
+        expect(screen.getAllByRole('row')).toHaveLength(101);
+        expect(screen.getByText('901')).toBeTruthy();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: /show less/i }));
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+        fireEvent.click(toggle);
+        view.rerender(<SpeedtestPanel isOpen={false} onClose={vi.fn()} />);
+        view.rerender(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        expect(localStorage.getItem('speedtest_v8')).toBe(JSON.stringify(history));
     });
 
     it('reloads history when the panel is opened again', () => {
