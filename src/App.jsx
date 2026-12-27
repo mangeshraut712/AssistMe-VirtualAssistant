@@ -231,21 +231,32 @@ function App() {
         root.classList.add(dark ? 'dark' : 'light');
     }, [dark]);
 
+    // Grokipedia reserves the same shortcut for its own article search.
+    const chatSearchEnabled = !/^\/grokipedia\/?$/i.test(location.pathname);
     useEffect(() => {
+        if (!chatSearchEnabled) return;
         const search = event => {
             if (
                 (event.metaKey || event.ctrlKey) &&
                 event.key.toLowerCase() === 'k' &&
-                location.pathname === '/'
+                !event.defaultPrevented &&
+                !event.isComposing &&
+                !event.altKey &&
+                !event.shiftKey &&
+                !event.target.closest?.('[role="dialog"], dialog')
             ) {
                 event.preventDefault();
                 setShowSidebar(true);
-                requestAnimationFrame(() => document.getElementById('chat-search')?.select());
+                requestAnimationFrame(() => {
+                    const input = document.getElementById('chat-search');
+                    input?.focus();
+                    input?.select();
+                });
             }
         };
         window.addEventListener('keydown', search);
         return () => window.removeEventListener('keydown', search);
-    }, [location.pathname]);
+    }, [chatSearchEnabled]);
 
     // Keep viewport height accurate on mobile Safari/Chrome
     useEffect(() => {
@@ -474,6 +485,7 @@ function App() {
             style={{ height: 'var(--app-height, 100vh)' }}
         >
             <Sidebar
+                chatSearchEnabled={chatSearchEnabled}
                 show={showSidebar}
                 onClose={() => setShowSidebar(false)}
                 onNewChat={createNewChat}

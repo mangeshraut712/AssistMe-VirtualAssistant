@@ -242,6 +242,7 @@ const Sidebar = ({
     onRenameChat,
     onDeleteChat,
     activePath,
+    chatSearchEnabled = true,
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [editingChatId, setEditingChatId] = useState(null);
@@ -376,7 +377,7 @@ const Sidebar = ({
                                     )}
                                     autoComplete="off"
                                 />
-                                {!searchTerm && (
+                                {chatSearchEnabled && !searchTerm && (
                                     <kbd className="absolute right-3 top-1/2 -translate-y-1/2 bg-muted rounded px-1.5 text-xs text-muted-foreground hidden md:block">
                                         {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}K
                                     </kbd>

@@ -76,6 +76,8 @@ A professional-grade network diagnostic tool.
 
 ### JSON formatter
 
+Press **Ctrl+K** or **Command+K** to search chats without losing a JSON draft. In Grokipedia, the shortcut searches articles instead.
+
 Open **JSON formatter** from the sidebar to validate, format, or minify JSON without an API key or backend. Input stays in the browser tab and is not saved. Formatting preserves large integers, duplicate keys, and string escapes.
 
 ### 🇮🇳 **Native Multilingual Support**
