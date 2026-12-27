@@ -606,6 +606,7 @@ function App() {
                                         onClose={() => navigate('/')}
                                         backendUrl={backendUrl}
                                         initialFiles={pendingUploads}
+                                        onInitialFilesConsumed={() => setPendingUploads([])}
                                         onFileProcess={results =>
                                             console.log('Files processed:', results)
                                         }
