@@ -198,10 +198,6 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     const restartTimerRef = useRef(null);
     const mutedRef = useRef(isMuted);
 
-    useEffect(() => {
-        mutedRef.current = isMuted;
-    }, [isMuted]);
-
     const discardPendingReply = useCallback(() => {
         clearTimeout(restartTimerRef.current);
         const turn = activeTurnRef.current;
@@ -211,6 +207,15 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         setAiStreamingText('');
         window.speechSynthesis?.cancel();
     }, []);
+
+    useEffect(() => {
+        const justMuted = isMuted && !mutedRef.current;
+        mutedRef.current = isMuted;
+        if (justMuted && status === 'speaking') {
+            discardPendingReply();
+            setStatus('idle');
+        }
+    }, [isMuted, status, discardPendingReply]);
 
     useEffect(() => {
         if (isOpen) return discardPendingReply;
@@ -1076,6 +1081,12 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     // HELPERS
     // ─────────────────────────────────────────────────────────────────────────
 
+    const orbLabel = {
+        listening: 'Stop listening',
+        speaking: 'Stop speaking',
+        processing: 'Processing question',
+    }[status] || 'Start listening';
+
     const handleOrbClick = () => {
         if (status === 'idle' || status === 'error') {
             setStatus('listening');
@@ -1085,7 +1096,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             stopListening();
             setStatus('idle');
         } else if (status === 'speaking') {
-            window.speechSynthesis?.cancel();
+            discardPendingReply();
             setStatus('idle');
         }
     };
@@ -1529,6 +1540,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     <div className="relative z-10 pb-safe px-4 py-8 sm:px-6 sm:py-12 border-t border-gray-100 dark:border-gray-900 bg-gray-50/50 dark:bg-gray-950/50">
                         <div className="flex flex-col items-center gap-6">
                             <motion.button
+                                aria-label={orbLabel}
                                 onClick={handleOrbClick}
                                 whileTap={{ scale: 0.95 }}
                                 className="relative"
@@ -1826,6 +1838,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                 <div className="pb-safe px-4 py-8 sm:px-6 sm:py-10 bg-gray-50 dark:bg-gray-950 border-t border-gray-200 dark:border-gray-800">
                     <div className="flex flex-col items-center gap-4">
                         <motion.button
+                            aria-label={orbLabel}
                             onClick={handleOrbClick}
                             whileTap={{ scale: 0.95 }}
                             className="relative"

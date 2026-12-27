@@ -32,6 +32,7 @@ function installSpeechRecognition() {
     window.webkitSpeechRecognition = SpeechRecognition;
 
     return {
+        starts: () => instances.length,
         emitError(error) {
             const recognition = instances.at(-1);
             recognition.onerror?.({ error });
@@ -52,10 +53,9 @@ function uninstallSpeechRecognition() {
 }
 
 function clickOrb() {
-    const orb = screen
-        .getAllByRole('button')
-        .find(button => !button.getAttribute('aria-label') && button.textContent.trim() === '');
-    fireEvent.click(orb);
+    fireEvent.click(screen.getByRole('button', {
+        name: /^(Start listening|Stop listening|Stop speaking|Processing question)$/,
+    }));
 }
 
 describe('AdvancedVoiceMode', () => {
@@ -87,7 +87,7 @@ describe('AdvancedVoiceMode', () => {
             vi.useRealTimers();
         });
 
-        it.each(['clear', 'close', 'finish'])('handles %s during Premium playback', async action => {
+        it.each(['mute', 'keyboard', 'orb', 'clear', 'close', 'finish'])('handles %s during Premium playback', async action => {
             const recognition = installSpeechRecognition();
             const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
             const socket = { readyState: 1, close: vi.fn() };
@@ -119,7 +119,13 @@ describe('AdvancedVoiceMode', () => {
             let playback;
             act(() => { playback = socket.onmessage({ data: JSON.stringify({ serverContent }) }); });
             expect(source.start).toHaveBeenCalledTimes(1);
-            if (action === 'clear') {
+            if (action === 'mute') {
+                fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+            } else if (action === 'keyboard') {
+                fireEvent.keyDown(window, { key: 'm', ctrlKey: true });
+            } else if (action === 'orb') {
+                fireEvent.click(screen.getByRole('button', { name: 'Stop speaking' }));
+            } else if (action === 'clear') {
                 fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
             } else if (action === 'close') {
                 view.rerender(<AdvancedVoiceMode isOpen={false} onClose={vi.fn()} />);
@@ -129,6 +135,11 @@ describe('AdvancedVoiceMode', () => {
             expect(source.stop).toHaveBeenCalledTimes(action === 'finish' ? 0 : 1);
             await act(async () => { await playback; });
             expect(socket.close).toHaveBeenCalledTimes(1);
+            if (action === 'orb') {
+                const before = recognition.starts();
+                clickOrb();
+                expect(recognition.starts()).toBe(before + 1);
+            }
         });
 
         it.each(['clear', 'close', 'socket', 'fallback'])(
