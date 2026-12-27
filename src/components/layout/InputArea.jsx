@@ -160,7 +160,8 @@ const InputArea = ({
         if (sendPaused) return;
         if (input.trim()) {
             // Local tools finish synchronously, without a loading transition.
-            if (localMode && isListening) setLocalTurn(turn => turn + 1);
+            // A stopped recognizer can still deliver its final transcript.
+            if (localMode) setLocalTurn(turn => turn + 1);
             sendMessage(input);
             return;
         }

@@ -1,5 +1,5 @@
 import { ReadableStream } from 'node:stream/web';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../App';
@@ -234,7 +234,7 @@ it('keeps a new chat draft through a background reply and sends it only on a fre
     expect(screen.getByRole('log').textContent).not.toContain('Second topic');
 });
 
-it.each(['Send', 'Enter', 'Regenerate', 'Local'])(
+it.each(['Send', 'Enter', 'Regenerate', 'Local', 'Stop then local'])(
     'ends dictation on %s and ignores late results',
     async action => {
         const sessions = [];
@@ -247,6 +247,7 @@ it.each(['Send', 'Enter', 'Regenerate', 'Local'])(
                 start() {
                     this.onstart();
                 }
+                stop = vi.fn();
                 abort = vi.fn();
             }
         );
@@ -273,22 +274,27 @@ it.each(['Send', 'Enter', 'Regenerate', 'Local'])(
         );
         openApp();
         const input = screen.getByLabelText('Message');
-        if (action === 'Local') change('Model', LOCAL_MODEL);
+        const local = action === 'Local' || action === 'Stop then local';
+        if (local) change('Model', LOCAL_MODEL);
         change('Message', 'draft');
         click('Start Dictation');
         const session = sessions.at(-1);
         const late = session.onresult;
-        if (action === 'Local') {
+        const result = { resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'late' } }] };
+        if (local) {
+            if (action === 'Stop then local') click('Stop Dictation');
             click('Send message');
-            expect(session.abort).toHaveBeenCalledTimes(1);
             expect(input.value).toBe('');
+            change('Message', 'new draft');
+            await act(async () => late(result));
+            expect(input.value).toBe('new draft');
+            expect(session.abort).toHaveBeenCalledTimes(1);
             return;
         }
         if (action === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
         else click(action === 'Send' ? 'Send message' : 'Regenerate');
         await waitFor(() => expect(input.disabled).toBe(true));
         expect(session.abort).toHaveBeenCalledTimes(1);
-        const result = { resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'late' } }] };
         late(result);
         finish(new Response('data: {"content":"Done"}\n\n'));
         await waitFor(() => expect(input.disabled).toBe(false));
