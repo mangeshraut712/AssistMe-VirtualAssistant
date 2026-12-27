@@ -3,7 +3,7 @@ import { createInitialChatState, saveHistory, trimForRegenerate } from './lib/co
 import { createApiClient } from './lib/apiClient';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation, matchPath } from 'react-router-dom';
 import { LOCAL_MODEL, runLocalTool } from './lib/localTools';
 import { sanitizeBackendUrl } from './utils/urlSafety';
 import './workspace.css';
@@ -231,8 +231,9 @@ function App() {
         root.classList.add(dark ? 'dark' : 'light');
     }, [dark]);
 
-    // Grokipedia reserves the same shortcut for its own article search.
-    const chatSearchEnabled = !/^\/grokipedia\/?$/i.test(location.pathname);
+    // Full-screen panels can cover the sidebar or reserve their own shortcut.
+    const chatSearchEnabled =
+        location.pathname === '/' || Boolean(matchPath('/tools/json', location.pathname));
     useEffect(() => {
         if (!chatSearchEnabled) return;
         const search = event => {

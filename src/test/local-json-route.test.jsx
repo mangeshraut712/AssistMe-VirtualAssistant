@@ -64,3 +64,15 @@ it('leaves composition and modified shortcuts in the JSON editor', async () => {
     }
     expect(document.activeElement).toBe(input);
 });
+
+it.each(['ctrlKey', 'metaKey'])('leaves %s+K alone in the full-screen speed test', async modifier => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    render(
+        <MemoryRouter initialEntries={['/speedtest']}>
+            <App />
+        </MemoryRouter>
+    );
+    const title = await screen.findByRole('heading', { name: 'Speedtest Ultra' }, { timeout: 4000 });
+    expect(fireEvent.keyDown(title, { key: 'k', [modifier]: true })).toBe(true);
+    expect(screen.queryByText(/^(Ctrl[+]|⌘)K$/)).toBeNull();
+});
