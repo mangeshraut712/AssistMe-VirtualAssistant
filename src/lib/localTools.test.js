@@ -37,6 +37,8 @@ describe('local summary sentence boundaries', () => {
         ['「朝。」"昼。"夜。', '「朝。」', '"昼。"'],
         ['「『本当？！』」次。最後。', '「『本当？！』」', '次。'],
         ['「本当？！」次。最後。', '「本当？！」', '次。'],
+        [`朝。"'昼。'"夜。`, '朝。', `"'昼。'"`],
+        [`朝。'"昼。"'夜。`, '朝。', `'"昼。"'`],
         ['One\n   \nTwo\n    \nThree', 'One', 'Two'],
         ['Version 1.2.3 works. another test. final.', 'Version 1.2.3 works.', 'another test.'],
     ])('selects complete sentences from %s', (source, first, second) => {

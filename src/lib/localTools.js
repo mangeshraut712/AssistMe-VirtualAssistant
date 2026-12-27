@@ -50,7 +50,10 @@ function highlights(text) {
             const mark = token[i];
             if (mark !== '"' && mark !== "'") continue;
             if (!openQuotes.delete(mark)) {
-                openQuotes.add(mark);
+                // The match may also contain a nested opener for the next sentence.
+                for (const opener of token.slice(i)) {
+                    if (opener === '"' || opener === "'") openQuotes.add(opener);
+                }
                 return token.slice(0, i) + '\n' + token.slice(i);
             }
         }
