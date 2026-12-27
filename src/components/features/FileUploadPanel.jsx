@@ -281,6 +281,18 @@ const FileUploadPanel = ({
                                             <p className="font-medium mb-2">{result.fileName}</p>
                                             {result.success ? (
                                                 <div className="text-sm text-muted-foreground">
+                                                    {result.result.coverage?.included <
+                                                        result.result.coverage?.total && (
+                                                        <p
+                                                            role="status"
+                                                            className="mb-2 font-medium"
+                                                        >
+                                                            This analysis covers only the first{' '}
+                                                            {result.result.coverage.included} of{' '}
+                                                            {result.result.coverage.total}{' '}
+                                                            characters.
+                                                        </p>
+                                                    )}
                                                     {result.result.description ||
                                                         result.result.text ||
                                                         'Processed successfully'}

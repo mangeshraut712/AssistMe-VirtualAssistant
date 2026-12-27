@@ -15,6 +15,8 @@ from ..services.file_service import (
 router = APIRouter(tags=["multimodal"])
 logger = logging.getLogger(__name__)
 
+DOCUMENT_ANALYSIS_LIMIT = 30_000
+
 # Default model for multimodal tasks
 MULTIMODAL_MODEL = "google/gemini-2.0-flash-001:free"
 
@@ -145,7 +147,7 @@ async def extract_document(
         if not text_content:
             return {"text": "Could not extract text from this document.", "description": "No text found."}
 
-        # Analyze text with Gemini
+        analyzed = text_content[:DOCUMENT_ANALYSIS_LIMIT]
         messages = [
             {
                 "role": "system",
@@ -153,7 +155,7 @@ async def extract_document(
             },
             {
                 "role": "user",
-                "content": f"{prompt}\n\nDocument Content:\n{text_content[:30000]}"  # Truncate if too large
+                "content": f"{prompt}\n\nDocument Content:\n{analyzed}"
             }
         ]
 
@@ -166,6 +168,7 @@ async def extract_document(
 
         return {
             "text": text_content,
+            "coverage": {"included": len(analyzed), "total": len(text_content)},
             "description": response["response"],
             "model": response.get("model", MULTIMODAL_MODEL)
         }
