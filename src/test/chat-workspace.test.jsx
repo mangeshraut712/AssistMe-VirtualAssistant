@@ -233,3 +233,68 @@ it('keeps a new chat draft through a background reply and sends it only on a fre
     expect(screen.getByRole('log').textContent).toContain('Late first answer');
     expect(screen.getByRole('log').textContent).not.toContain('Second topic');
 });
+
+it.each(['Send', 'Enter', 'Regenerate', 'Local'])(
+    'ends dictation on %s and ignores late results',
+    async action => {
+        const sessions = [];
+        vi.stubGlobal(
+            'SpeechRecognition',
+            class {
+                constructor() {
+                    sessions.push(this);
+                }
+                start() {
+                    this.onstart();
+                }
+                abort = vi.fn();
+            }
+        );
+        let finish;
+        vi.stubGlobal(
+            'fetch',
+            () =>
+                new Promise(resolve => {
+                    finish = resolve;
+                })
+        );
+        localStorage.setItem(
+            'conversations',
+            JSON.stringify([
+                {
+                    id: 1,
+                    title: 'Notes',
+                    messages: [
+                        { role: 'user', content: 'Question' },
+                        { role: 'assistant', content: 'Answer' },
+                    ],
+                },
+            ])
+        );
+        openApp();
+        const input = screen.getByLabelText('Message');
+        if (action === 'Local') change('Model', LOCAL_MODEL);
+        change('Message', 'draft');
+        click('Start Dictation');
+        const session = sessions.at(-1);
+        const late = session.onresult;
+        if (action === 'Local') {
+            click('Send message');
+            expect(session.abort).toHaveBeenCalledTimes(1);
+            expect(input.value).toBe('');
+            return;
+        }
+        if (action === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
+        else click(action === 'Send' ? 'Send message' : 'Regenerate');
+        await waitFor(() => expect(input.disabled).toBe(true));
+        expect(session.abort).toHaveBeenCalledTimes(1);
+        const result = { resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'late' } }] };
+        late(result);
+        finish(new Response('data: {"content":"Done"}\n\n'));
+        await waitFor(() => expect(input.disabled).toBe(false));
+        expect(input.value).toBe(action === 'Regenerate' ? 'draft' : '');
+        click('Start Dictation');
+        expect(sessions.at(-1)).not.toBe(session);
+        expect(screen.getByRole('button', { name: 'Stop Dictation' })).toBeTruthy();
+    }
+);

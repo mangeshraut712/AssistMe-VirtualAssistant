@@ -57,30 +57,34 @@ const InputArea = ({
     const [uploadedFiles, setUploadedFiles] = useState([]);
     const [isFocused, setIsFocused] = useState(false);
     const recognitionRef = useRef(null);
+    const [localTurn, setLocalTurn] = useState(0);
     const ownRef = useRef(null);
     const textareaRef = composer || ownRef;
     const silenceTimerRef = useRef(null);
 
     useEffect(() => {
+        if (isLoading) return;
         if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            recognitionRef.current = new SpeechRecognition();
-            recognitionRef.current.continuous = true;
-            recognitionRef.current.interimResults = true;
+            const recognition = new SpeechRecognition();
+            recognitionRef.current = recognition;
+            recognition.continuous = true;
+            recognition.interimResults = true;
 
             const resetSilenceTimer = () => {
                 if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
                 silenceTimerRef.current = setTimeout(() => {
-                    if (recognitionRef.current) {
-                        recognitionRef.current.stop();
+                    if (recognitionRef.current === recognition) {
+                        recognition.stop();
                         setIsListening(false);
                     }
                 }, 3000);
             };
 
-            recognitionRef.current.onstart = () => resetSilenceTimer();
+            recognition.onstart = () => resetSilenceTimer();
 
-            recognitionRef.current.onresult = event => {
+            recognition.onresult = event => {
+                if (recognitionRef.current !== recognition) return;
                 resetSilenceTimer();
                 let transcript = '';
                 for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -93,17 +97,18 @@ const InputArea = ({
                 }
             };
 
-            recognitionRef.current.onerror = () => {
+            recognition.onerror = () => {
                 setIsListening(false);
                 if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
             };
 
-            recognitionRef.current.onend = () => {
+            recognition.onend = () => {
                 setIsListening(false);
                 if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
             };
-            const recognition = recognitionRef.current;
             return () => {
+                recognitionRef.current = null;
+                setIsListening(false);
                 clearTimeout(silenceTimerRef.current);
                 recognition.onresult = null;
                 recognition.onend = null;
@@ -112,7 +117,7 @@ const InputArea = ({
                 recognition.abort?.();
             };
         }
-    }, [setInput]);
+    }, [setInput, isLoading, localTurn]);
 
     // Auto-resize textarea
     useEffect(() => {
@@ -154,6 +159,8 @@ const InputArea = ({
     const handleSubmit = () => {
         if (sendPaused) return;
         if (input.trim()) {
+            // Local tools finish synchronously, without a loading transition.
+            if (localMode && isListening) setLocalTurn(turn => turn + 1);
             sendMessage(input);
             return;
         }
