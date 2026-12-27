@@ -480,15 +480,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
             }
         }
 
-        // Fallback: return sources that have valid URLs
-        return sources
-            .filter(
-                s =>
-                    isSafeHttpUrl(s.url) &&
-                    !hostnameIs(s.url, 'google.com') &&
-                    !s.title?.toLowerCase().includes('ai knowledge')
-            )
-            .map(s => ({ url: s.url, title: s.title }));
+        return sources.map(s => ({ url: s.url, title: s.title }));
     };
 
     const extractQuickFacts = (topic, content) => {
@@ -668,6 +660,18 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
 
     if (!isOpen) return null;
 
+    // The research stream can include placeholders alongside actual web results.
+    const realSources = (article?.sources || []).filter(source => {
+        if (typeof source?.url !== 'string' || !isSafeHttpUrl(source.url)) return false;
+        const title = String(source.title || '').toLowerCase();
+        return (
+            !/^https?:[/][/]google[.]com[/]?$/i.test(source.url) &&
+            !hostnameIs(source.url, 'example.com') &&
+            !title.includes('ai knowledge base') &&
+            !title.includes('ai summary')
+        );
+    });
+
     return (
         <AnimatePresence>
             <motion.div
@@ -748,42 +752,6 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
 
                                     {/* Sources - show web sources or AI indicator */}
                                     {(() => {
-                                        // Filter to only real web sources (not generic placeholders)
-                                        const realSources = (article.sources || []).filter(
-                                            source => {
-                                                if (!source.url) return false;
-                                                const url = source.url.toLowerCase();
-                                                // Exclude generic/placeholder sources
-                                                if (
-                                                    url === 'https://google.com' ||
-                                                    url === 'http://google.com'
-                                                ) {
-                                                    return false;
-                                                }
-                                                if (!isSafeHttpUrl(source.url)) {
-                                                    return false;
-                                                }
-                                                if (hostnameIs(url, 'example.com')) {
-                                                    return false;
-                                                }
-                                                if (
-                                                    source.title
-                                                        ?.toLowerCase()
-                                                        .includes('ai knowledge base')
-                                                ) {
-                                                    return false;
-                                                }
-                                                if (
-                                                    source.title
-                                                        ?.toLowerCase()
-                                                        .includes('ai summary')
-                                                ) {
-                                                    return false;
-                                                }
-                                                return true;
-                                            }
-                                        );
-
                                         if (realSources.length > 0) {
                                             return (
                                                 <div className="mb-8 pt-6 border-t border-border/40">
@@ -871,7 +839,9 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                                         Research
                                                     </span>
                                                     <span className="font-medium text-green-600 dark:text-green-400">
-                                                        {article.deepSearch ? 'Deep Search' : 'Standard'}
+                                                        {article.deepSearch
+                                                            ? 'Deep Search'
+                                                            : 'Standard'}
                                                     </span>
                                                 </div>
                                                 <div className="flex justify-between pt-1 border-t border-border/30 mt-1">
@@ -1130,7 +1100,10 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                             <span className="text-muted-foreground/30">•</span>
                                             <span>{quickFacts?.readTime || '—'}</span>
                                             <span className="text-muted-foreground/30">•</span>
-                                            <span>{article.sources?.length || '0'} sources</span>
+                                            <span>
+                                                {realSources.length}{' '}
+                                                {realSources.length === 1 ? 'source' : 'sources'}
+                                            </span>
                                         </div>
 
                                         {article.complete && (
@@ -1200,7 +1173,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                             // Parse references from the article content
                                             const refs = parseReferences(
                                                 article.content,
-                                                article.sources || []
+                                                realSources
                                             );
 
                                             // Also extract any URLs directly mentioned in the References section of the content
@@ -1247,7 +1220,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                                     {inlineRefs.length > 0 && (
                                                         <p className="mb-4 text-sm">
                                                             {article.deepSearch
-                                                                ? article.sources?.length
+                                                                ? realSources.length
                                                                     ? 'Article links may differ from the returned web sources.'
                                                                     : 'No web sources were returned for this article.'
                                                                 : 'Web search was off for this article.'}

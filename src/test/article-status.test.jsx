@@ -127,3 +127,28 @@ it.each([true, false])(
         ).toBeTruthy();
     }
 );
+
+it.each([false, true])(
+    'counts only usable sources alongside article links (real %s)',
+    async real => {
+        const sources = [{ title: 'Search Unavailable' }, { title: 'AI Summary', url: '' }];
+        if (real) sources.push({ title: 'Mars', url: 'https://science.nasa.gov/mars/' });
+        const content = {
+            type: 'content',
+            delta: 'Mars.\n\n## References\n1. https://example.org/mars',
+        };
+        search(
+            'data: ' +
+                JSON.stringify({ type: 'metadata', sources }) +
+                '\n\n' +
+                'data: ' +
+                JSON.stringify(content) +
+                '\n\ndata: [DONE]\n\n',
+            true
+        );
+        await screen.findByRole('button', { name: 'Copy' });
+        expect(Boolean(screen.queryByText('Web Sources'))).toBe(real);
+        expect(Boolean(screen.queryByText(/No web sources were returned/))).toBe(!real);
+        expect(screen.getByText(real ? '1 source' : '0 sources')).toBeTruthy();
+    }
+);
