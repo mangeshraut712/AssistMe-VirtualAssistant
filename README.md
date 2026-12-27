@@ -53,7 +53,7 @@ The latest update introduces a massively reorganized codebase, enterprise-grade 
 A revolutionary "Search & Synthesis" engine that generates comprehensive, wiki-style articles on any topic.
 - **Deep Web Search:** Aggregates data from multiple sources.
 - **AI Synthesis:** Generates deep-dive articles with citations.
-- **Streaming Architecture:** Real-time content generation with visible thought process.
+- **Article status:** Standard mode generates text without web search. Deep Research lists returned sources when available. Interrupted or empty replies show an incomplete notice. Copy and Share become available only after a nonempty article finishes.
 
 ### 🎙️ **Advanced Voice Mode**
 Real-time, natural conversation with aggressively optimized latency.

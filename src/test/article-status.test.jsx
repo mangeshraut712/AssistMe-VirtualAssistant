@@ -1,0 +1,82 @@
+import { ReadableStream } from 'node:stream/web';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import GrokipediaPanel from '../components/features/GrokipediaPanel';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+});
+
+function search(stream, deep = false) {
+    vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+            observe() {}
+            disconnect() {}
+        }
+    );
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(stream))
+    );
+    render(<GrokipediaPanel isOpen onClose={vi.fn()} />);
+    if (!deep) fireEvent.click(screen.getByText('Deep Research ON'));
+    const input = screen.getByPlaceholderText('Search anything...');
+    fireEvent.change(input, { target: { value: 'Mars' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+}
+const delta = 'event: delta\ndata: {"content":"First paragraph."}\n\n';
+const done = 'event: done\ndata: {}\n\n';
+const deepDelta = 'data: {"type":"content","delta":"First paragraph."}\n\n';
+
+it.each([
+    ['server error', delta + 'event: error\ndata: {"message":"failed"}\n\n', false],
+    ['interrupted response', delta, false],
+    ['empty response', done, false],
+    ['interrupted research', deepDelta, true],
+    ['deep error', deepDelta + 'data: {"type":"error"}\n\n', true],
+])('marks an incomplete article on %s', async (_, stream, deep) => {
+    search(stream, deep);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/incomplete/i);
+    if (stream !== done) expect(screen.getByText('First paragraph.')).toBeTruthy();
+    expect(screen.queryByText(/AI-Verified/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+});
+
+it.each([true, false])(
+    'keeps the original research mode when the toggle changes (deep %s)',
+    async deep => {
+        search(deep ? deepDelta + 'data: [DONE]\n\n' : delta + done, deep);
+        await screen.findByRole('button', { name: 'Copy' });
+        fireEvent.click(screen.getByText(deep ? 'Deep Research ON' : 'Deep Research OFF'));
+        expect(
+            screen.getByText(deep ? /No web sources were returned/ : /Web search was off/)
+        ).toBeTruthy();
+        expect(screen.queryByText(/AI-Verified/)).toBeNull();
+        expect(screen.getByText(deep ? 'Deep Search' : 'Standard')).toBeTruthy();
+    }
+);
+
+it('shows a complete terminal answer when there were no deltas', async () => {
+    search('event: done\ndata: {"response":"Terminal answer."}\n\n');
+    expect(await screen.findByText('Terminal answer.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('offers a clean retry when the current stream aborts during a read', async () => {
+    const stream = new ReadableStream({
+        pull(controller) {
+            controller.error(new DOMException('Stream interrupted', 'AbortError'));
+        },
+    });
+    search(stream);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/incomplete/i);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(delta + done));
+    fireEvent.keyDown(screen.getByPlaceholderText('Search anything...'), { key: 'Enter' });
+    await screen.findByRole('button', { name: 'Copy' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('First paragraph.')).toBeTruthy();
+});

@@ -526,6 +526,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
         try {
             setArticle({
                 title: term,
+                deepSearch: isDeepSearch,
                 content: '',
                 lastUpdated: new Date().toLocaleDateString('en-US', {
                     year: 'numeric',
@@ -588,11 +589,13 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                     applyEvents(sse.push(value));
                 }
                 if (!finished) applyEvents(sse.finish());
+                if (!finished) throw new Error('Research stream interrupted');
                 finalContent = accumulated;
             } else {
                 // Non-deep search: Direct LLM generation without web search
                 const api = createApiClient({ baseUrl: backendUrl });
                 let accumulatedContent = '';
+                let finished = false;
                 await api.streamChat({
                     model: GROKIPEDIA_MODEL.id,
                     messages: [
@@ -604,28 +607,35 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                         { role: 'user', content: `Write a detailed article about: ${term}` },
                     ],
                     signal: controller.signal,
+                    onError: () => {
+                        throw new Error('Article generation failed');
+                    },
+                    onDone: data => {
+                        finished = true;
+                        if (!accumulatedContent.trim() && typeof data.response === 'string') {
+                            accumulatedContent = data.response;
+                        }
+                    },
                     onDelta: delta => {
                         if (!stillCurrent()) return;
                         accumulatedContent += delta;
                         setArticle(prev => ({ ...prev, content: accumulatedContent }));
                     },
                 });
+                if (!finished) throw new Error('Article stream interrupted');
                 finalContent = accumulatedContent;
             }
 
             if (!stillCurrent()) return;
+            if (!finalContent.trim()) throw new Error('Empty article');
+            setArticle(prev => ({ ...prev, content: finalContent, complete: true }));
             setToc(parseToc(finalContent));
             setRelatedTopics(parseRelatedTopics(finalContent));
             extractQuickFacts(term, finalContent);
         } catch (error) {
-            if (error?.name === 'AbortError' || !stillCurrent()) return;
+            if (controller.signal.aborted || !stillCurrent()) return;
             console.error('Search failed:', error);
-            setArticle(prev => ({
-                ...prev,
-                content:
-                    (prev?.content || '') +
-                    '\n\n> ⚠️ **DeepSearch Offline:** Unable to reach research servers. Please try again later.',
-            }));
+            setArticle(prev => ({ ...prev, complete: false, failed: true }));
         } finally {
             if (stillCurrent()) setIsSearching(false);
         }
@@ -859,7 +869,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                                         Research
                                                     </span>
                                                     <span className="font-medium text-green-600 dark:text-green-400">
-                                                        {isDeepSearch ? 'Deep Search' : 'Standard'}
+                                                        {article.deepSearch ? 'Deep Search' : 'Standard'}
                                                     </span>
                                                 </div>
                                                 <div className="flex justify-between pt-1 border-t border-border/30 mt-1">
@@ -1092,14 +1102,16 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                     animate="visible"
                                 >
                                     <header className="mb-10">
-                                        {/* AI-Verified badge */}
-                                        <div className="flex items-center gap-2 mb-4 text-xs text-muted-foreground">
-                                            <Check className="h-3.5 w-3.5 text-green-500" />
-                                            <span>
-                                                AI-Verified • {GROKIPEDIA_MODEL.name} •{' '}
+                                        {article.failed ? (
+                                            <p role="alert" className="mb-4 text-sm">
+                                                Article incomplete. Please try again.
+                                            </p>
+                                        ) : (
+                                            <div className="mb-4 text-xs text-muted-foreground">
+                                                {article.complete ? 'AI-generated' : 'Generating'} •{' '}
                                                 {article.lastUpdated}
-                                            </span>
-                                        </div>
+                                            </div>
+                                        )}
 
                                         <h1
                                             className="text-4xl md:text-5xl font-bold tracking-tight leading-tight mb-6"
@@ -1119,58 +1131,60 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                             <span>{article.sources?.length || '0'} sources</span>
                                         </div>
 
-                                        <div className="flex gap-2 pt-4">
-                                            <button
-                                                type="button"
-                                                onClick={async () => {
-                                                    const ok = await copyToClipboard(
-                                                        article.content || ''
-                                                    );
-                                                    if (!ok) return;
-                                                    setCopied(true);
-                                                    setTimeout(() => setCopied(false), 2000);
-                                                }}
-                                                className="px-3 py-1.5 bg-muted/50 hover:bg-muted rounded-lg transition-all text-xs font-medium flex items-center gap-2"
-                                            >
-                                                {copied ? (
-                                                    <Check className="h-3.5 w-3.5 text-green-500" />
-                                                ) : (
-                                                    <Copy className="h-3.5 w-3.5" />
-                                                )}
-                                                {copied ? 'Copied!' : 'Copy'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={async () => {
-                                                    const payload = {
-                                                        title: article.title,
-                                                        text: article.content || '',
-                                                    };
-                                                    if (navigator.share) {
-                                                        try {
-                                                            await navigator.share(payload);
-                                                            return;
-                                                        } catch (error) {
-                                                            if (error?.name === 'AbortError') {
+                                        {article.complete && (
+                                            <div className="flex gap-2 pt-4">
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        const ok = await copyToClipboard(
+                                                            article.content || ''
+                                                        );
+                                                        if (!ok) return;
+                                                        setCopied(true);
+                                                        setTimeout(() => setCopied(false), 2000);
+                                                    }}
+                                                    className="px-3 py-1.5 bg-muted/50 hover:bg-muted rounded-lg transition-all text-xs font-medium flex items-center gap-2"
+                                                >
+                                                    {copied ? (
+                                                        <Check className="h-3.5 w-3.5 text-green-500" />
+                                                    ) : (
+                                                        <Copy className="h-3.5 w-3.5" />
+                                                    )}
+                                                    {copied ? 'Copied!' : 'Copy'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        const payload = {
+                                                            title: article.title,
+                                                            text: article.content || '',
+                                                        };
+                                                        if (navigator.share) {
+                                                            try {
+                                                                await navigator.share(payload);
                                                                 return;
+                                                            } catch (error) {
+                                                                if (error?.name === 'AbortError') {
+                                                                    return;
+                                                                }
                                                             }
                                                         }
-                                                    }
-                                                    const ok = await copyToClipboard(
-                                                        `${article.title}\n\n${article.content || ''}`
-                                                    );
-                                                    if (!ok) {
-                                                        return;
-                                                    }
-                                                    setCopied(true);
-                                                    setTimeout(() => setCopied(false), 2000);
-                                                }}
-                                                className="px-3 py-1.5 bg-muted/50 hover:bg-muted rounded-lg transition-all text-xs font-medium flex items-center gap-2"
-                                            >
-                                                <Share2 className="h-3.5 w-3.5" />
-                                                Share
-                                            </button>
-                                        </div>
+                                                        const ok = await copyToClipboard(
+                                                            `${article.title}\n\n${article.content || ''}`
+                                                        );
+                                                        if (!ok) {
+                                                            return;
+                                                        }
+                                                        setCopied(true);
+                                                        setTimeout(() => setCopied(false), 2000);
+                                                    }}
+                                                    className="px-3 py-1.5 bg-muted/50 hover:bg-muted rounded-lg transition-all text-xs font-medium flex items-center gap-2"
+                                                >
+                                                    <Share2 className="h-3.5 w-3.5" />
+                                                    Share
+                                                </button>
+                                            </div>
+                                        )}
                                     </header>
 
                                     <div
@@ -1179,7 +1193,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                     />
 
                                     {/* References Section - grokipedia style */}
-                                    {!isSearching &&
+                                    {article.complete &&
                                         (() => {
                                             // Parse references from the article content
                                             const refs = parseReferences(
@@ -1288,11 +1302,9 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                                                 AI-Generated Content
                                                             </span>
                                                             <span className="text-muted-foreground text-xs">
-                                                                This article was generated using{' '}
-                                                                {GROKIPEDIA_MODEL.name}'s extensive
-                                                                training knowledge. Web search was
-                                                                attempted but did not return usable
-                                                                sources for this topic.
+                                                                {article.deepSearch
+                                                                    ? 'No web sources were returned for this article.'
+                                                                    : 'Web search was off for this article.'}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -1301,7 +1313,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                         })()}
 
                                     {/* See Also Section */}
-                                    {!isSearching && (
+                                    {article.complete && (
                                         <section className="mt-12 pt-8 border-t border-border/50">
                                             <h2
                                                 className="text-2xl font-bold mb-6"
