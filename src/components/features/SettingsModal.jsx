@@ -1,3 +1,4 @@
+import { languages } from '@/lib/languages';
 /**
  * Enhanced Settings Modal with Framer Motion
  * Apple-style settings with animations
@@ -132,17 +133,6 @@ const SettingsModal = ({ isOpen, onClose, settings, onSettingsChange }) => {
         },
     ];
 
-    const languages = [
-        { code: 'en', name: 'English' },
-        { code: 'hi', name: 'Hindi' },
-        { code: 'es', name: 'Spanish' },
-        { code: 'fr', name: 'French' },
-        { code: 'de', name: 'German' },
-        { code: 'ja', name: 'Japanese' },
-        { code: 'zh', name: 'Chinese' },
-        { code: 'ko', name: 'Korean' },
-    ];
-
     return (
         <AnimatePresence>
             <motion.div
@@ -200,7 +190,7 @@ const SettingsModal = ({ isOpen, onClose, settings, onSettingsChange }) => {
                         <SettingCard
                             icon={Globe2}
                             title="Language"
-                            description="Used across chat & translations"
+                            description="Used for chat and the default Writing Studio translation target"
                             index={0}
                         >
                             <select

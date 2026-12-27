@@ -141,7 +141,7 @@ const MobileTabButton = ({ active, onClick, icon: Icon, label, color }) => {
     );
 };
 
-const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '' }) => {
+const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '', preferredLanguage }) => {
     const [activeSuite, setActiveSuite] = useState('writing');
 
     if (!isOpen) return null;
@@ -291,6 +291,7 @@ const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                             <GrammarlyQuillbotPanel
                                 isOpen={true}
                                 isEmbedded={true}
+                                preferredLanguage={preferredLanguage}
                                 backendUrl={backendUrl}
                             />
                         </motion.div>
