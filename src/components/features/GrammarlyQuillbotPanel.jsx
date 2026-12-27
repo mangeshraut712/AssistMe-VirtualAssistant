@@ -98,9 +98,13 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
     const [inputText, setInputText] = useStudioDraft('writing');
     const pasteVersion = useRef(0);
     const isPresent = useIsPresent();
+    const pasteTarget = useRef(false);
     useLayoutEffect(() => {
-        // AnimatePresence keeps this panel mounted while it exits.
-        if (!isPresent) pasteVersion.current += 1;
+        // An interrupted exit can restore this same draft before the read finishes.
+        pasteTarget.current = isPresent;
+        return () => {
+            pasteTarget.current = false;
+        };
     }, [isPresent]);
     const [rewriteError, setRewriteError] = useState('');
     const [outputText, setOutputText] = useState('');
@@ -203,7 +207,9 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
         const version = ++pasteVersion.current;
         try {
             const text = await navigator.clipboard.readText();
-            if (version === pasteVersion.current && text.trim()) editDraft(text);
+            if (pasteTarget.current && version === pasteVersion.current && text.trim()) {
+                editDraft(text);
+            }
         } catch (err) {
             console.error('Failed to read clipboard', err);
         }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import UnifiedToolsPanel from '../components/features/UnifiedToolsPanel';
 
@@ -92,3 +92,24 @@ it('ignores a pending paste during the Writing Studio exit animation', async () 
     await screen.findByText('Overview');
     expect((await openWriting()).value).toBe('Original draft');
 });
+
+it.each([false, true])(
+    'rechecks the draft when an exit is reversed before paste resolves (edited %s)',
+    async edited => {
+        let finish;
+        const pending = new Promise(resolve => {
+            finish = resolve;
+        });
+        vi.stubGlobal('navigator', { clipboard: { readText: () => pending } });
+        render(<UnifiedToolsPanel isOpen />);
+        const input = screen.getByPlaceholderText(/Start writing/);
+        type(input, 'Original draft');
+        click('Paste');
+        click('Indian AI Suite');
+        click('Writing Studio');
+        expect(screen.getByPlaceholderText(/Start writing/)).toBe(input);
+        if (edited) type(input, 'New draft');
+        await act(async () => finish('Pasted text'));
+        expect(input.value).toBe(edited ? 'New draft' : 'Pasted text');
+    }
+);
