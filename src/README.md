@@ -79,6 +79,8 @@ await knowledgeService.streamArticle({ query, onContent });
 
 In the main chat, streamed deltas supply the reply text. The final FastAPI `done` event supplies the model name. Its repeated response is not appended, and its estimated token count does not replace provider usage. A blank reply offers Regenerate. Subsequent requests skip blank entries from older saved chats as well.
 
+Regenerate previews the replacement while preserving the saved conversation. A successful reply replaces the selected turn and its follow-ups. If the request fails or returns blank text, the original turns remain available for retry.
+
 ### 4. **Constants for Configuration**
 ```javascript
 import { AI_MODELS, FEATURES, STORAGE_KEYS } from '@/constants';
