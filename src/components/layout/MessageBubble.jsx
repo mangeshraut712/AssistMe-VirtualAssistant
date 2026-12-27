@@ -120,9 +120,11 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
     };
 
     const stopReadback = useRef(null);
+    // More tokens can arrive while the user listens to the selected snapshot.
+    const showActions = !isUser && Boolean(message.content) && !isLoading;
     useEffect(() => {
         return () => stopReadback.current?.();
-    }, [message.content]);
+    }, [message.id, showActions]);
 
     const handleSpeak = () => {
         const speech = window.speechSynthesis;
@@ -234,7 +236,7 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
                 </div>
 
                 {/* Action Bar */}
-                {message.content && !isLoading && (
+                {showActions && (
                     <motion.div
                         className="flex items-center flex-wrap gap-3 pl-11"
                         initial={{ opacity: 0, y: 10 }}

@@ -2,13 +2,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../App';
+import MessageBubble from '../components/layout/MessageBubble';
 
 afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
 });
 
-function setup(messages = [{ role: 'assistant', content: 'Test reply' }]) {
+function mockSpeech() {
     const speech = { speak: vi.fn(), cancel: vi.fn() };
     vi.stubGlobal('speechSynthesis', speech);
     vi.stubGlobal(
@@ -19,6 +20,11 @@ function setup(messages = [{ role: 'assistant', content: 'Test reply' }]) {
             }
         }
     );
+    return speech;
+}
+
+function setup(messages = [{ role: 'assistant', content: 'Test reply' }]) {
+    const speech = mockSpeech();
     localStorage.setItem(
         'conversations',
         JSON.stringify([
@@ -72,4 +78,20 @@ it('moves the stop control to the new reply and ignores a delayed end event', ()
     expect(speech.cancel).toHaveBeenCalledTimes(2);
     click('Open Other');
     expect(speech.cancel).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the spoken snapshot active across tokens until the control disappears', () => {
+    const speech = mockSpeech();
+    const reply = content => (
+        <MessageBubble message={{ id: 7, role: 'assistant', content }} renderContent={text => text} />
+    );
+    const { rerender } = render(reply('One'));
+    fireEvent.click(screen.getByRole('button', { name: 'Read Aloud' }));
+    rerender(reply('One two'));
+    expect(speech.cancel).not.toHaveBeenCalled();
+    expect(speech.speak).toHaveBeenCalledTimes(1);
+    expect(speech.speak.mock.calls[0][0].text).toBe('One');
+    expect(screen.getByRole('button', { name: 'Stop Speaking' })).toBeTruthy();
+    rerender(reply(''));
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
 });
