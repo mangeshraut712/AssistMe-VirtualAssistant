@@ -154,11 +154,20 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                     accumulatedContent += delta;
                     setOutputText(accumulatedContent);
                 },
+                onDone: data => {
+                    if (!accumulatedContent.trim() && typeof data?.response === 'string') {
+                        accumulatedContent = data.response;
+                        setOutputText(accumulatedContent);
+                    }
+                },
                 onError: err => {
                     const msg = typeof err === 'string' ? err : err?.message || JSON.stringify(err);
                     throw new Error(msg);
                 },
             });
+            if (!accumulatedContent.trim()) {
+                throw new Error('No text was returned. Please try again.');
+            }
         } catch (err) {
             setOutputText('');
             setRewriteError(`Error: ${err?.message || String(err)}`);
@@ -292,7 +301,12 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                         </span>
                         <select
                             value={targetLang}
-                            onChange={e => setTargetLang(e.target.value)}
+                            disabled={isProcessing}
+                            onChange={e => {
+                                setTargetLang(e.target.value);
+                                setOutputText('');
+                                setRewriteError('');
+                            }}
                             className="bg-muted/50 border border-border text-xs rounded-md px-2 py-1 focus:ring-2 focus:ring-indigo-500 outline-hidden"
                         >
                             {LANGUAGES.map(lang => (

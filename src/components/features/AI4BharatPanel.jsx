@@ -265,6 +265,7 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
     const [sourceLanguage, setSourceLanguage] = useState('en');
     const [targetLanguage, setTargetLanguage] = useState('hi');
     const [inputText, setInputText] = useState('');
+    const [outputError, setOutputError] = useState('');
     const [outputText, setOutputText] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
 
@@ -305,6 +306,7 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
     const handleAction = async () => {
         if (!inputText.trim()) return;
         setIsProcessing(true);
+        setOutputError('');
         setOutputText('');
 
         try {
@@ -322,13 +324,23 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                     accumulatedContent += delta;
                     setOutputText(accumulatedContent);
                 },
+                onDone: data => {
+                    if (!accumulatedContent.trim() && typeof data?.response === 'string') {
+                        accumulatedContent = data.response;
+                        setOutputText(accumulatedContent);
+                    }
+                },
                 onError: err => {
                     const msg = typeof err === 'string' ? err : err?.message || JSON.stringify(err);
                     throw new Error(msg);
                 },
             });
+            if (!accumulatedContent.trim()) {
+                throw new Error('No text was returned. Please try again.');
+            }
         } catch (error) {
-            setOutputText('Error: ' + error.message);
+            setOutputText('');
+            setOutputError('Error: ' + error.message);
         } finally {
             setIsProcessing(false);
         }
@@ -359,7 +371,12 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                         {tool !== 'dictionary' && (
                             <select
                                 value={sourceLanguage}
-                                onChange={e => setSourceLanguage(e.target.value)}
+                                disabled={isProcessing}
+                                onChange={e => {
+                                    setSourceLanguage(e.target.value);
+                                    setOutputText('');
+                                    setOutputError('');
+                                }}
                                 className="bg-transparent text-sm font-medium px-2 py-1 focus:outline-hidden cursor-pointer"
                             >
                                 {indianLanguages.map(lang => (
@@ -378,7 +395,12 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
 
                         <select
                             value={targetLanguage}
-                            onChange={e => setTargetLanguage(e.target.value)}
+                            disabled={isProcessing}
+                            onChange={e => {
+                                setTargetLanguage(e.target.value);
+                                setOutputText('');
+                                setOutputError('');
+                            }}
                             className="bg-transparent text-sm font-medium px-2 py-1 focus:outline-hidden cursor-pointer"
                         >
                             {indianLanguages.map(lang => (
@@ -421,7 +443,9 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                             Output
                         </label>
                         <div className="relative h-64 p-6 border border-border rounded-2xl bg-muted/30 overflow-y-auto text-lg leading-relaxed shadow-inner">
-                            {outputText ? (
+                            {outputError ? (
+                                <p role="alert">{outputError}</p>
+                            ) : outputText ? (
                                 <p className="whitespace-pre-wrap">{outputText}</p>
                             ) : (
                                 <div className="h-full flex flex-col items-center justify-center text-muted-foreground/40">
@@ -432,7 +456,7 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                                 </div>
                             )}
                         </div>
-                        {outputText && (
+                        {outputText && !isProcessing && (
                             <div className="mt-4 flex gap-2">
                                 <CopyOutput
                                     text={outputText}
