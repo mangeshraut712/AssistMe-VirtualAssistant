@@ -75,3 +75,33 @@ it('recovers a saved chat with an older blank reply without trimming valid text'
     ]);
     await waitFor(() => expect(lastReply().content).toBe('Recovered'));
 });
+
+it('discards malformed stored messages before sending a recovered conversation', async () => {
+    const first = { role: 'user', content: 'First' };
+    const messages = [first, { role: 'assistant' }, { role: 'assistant', content: 42 }];
+    localStorage.setItem('conversations', JSON.stringify([{ id: 1, title: 'Saved', messages }]));
+    const request = openStream('Recovered', 'demo/model-x');
+    send('Second');
+    expect(JSON.parse(request.mock.calls[0][1].body).messages).toEqual([
+        first,
+        { role: 'user', content: 'Second' },
+    ]);
+    await waitFor(() => expect(lastReply().content).toBe('Recovered'));
+});
+
+it('keeps full local history but sends only complete recent turns after turn 50', async () => {
+    const messages = Array.from({ length: 50 }, (_, index) => [
+        { role: 'user', content: 'Question ' + index },
+        { role: 'assistant', content: 'Answer ' + index },
+    ]).flat();
+    localStorage.setItem('conversations', JSON.stringify([{ id: 1, title: 'Long', messages }]));
+    const request = openStream('Latest', 'demo/model-x');
+    send('Next');
+    const sent = JSON.parse(request.mock.calls[0][1].body).messages;
+    expect(sent.length).toBeLessThanOrEqual(100);
+    expect(sent).toEqual([...messages.slice(2), { role: 'user', content: 'Next' }]);
+    await waitFor(() => expect(lastReply().content).toBe('Latest'));
+    const saved = JSON.parse(localStorage.getItem('conversations'))[0].messages;
+    expect(saved.slice(0, 100)).toEqual(messages);
+    expect(saved).toHaveLength(102);
+});

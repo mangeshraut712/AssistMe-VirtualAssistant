@@ -137,7 +137,7 @@ export default function ChatArea({
 
     return (
         <main className="flex flex-col h-full">
-            {regenerationFailed && (
+            {regenerationFailed && onRegenerate && (
                 <p role="alert" className="px-4 py-2 text-center">
                     Could not replace the reply. Your conversation is unchanged. Select Regenerate
                     to try again.
@@ -174,7 +174,7 @@ export default function ChatArea({
                     </div>
                 </div>
                 <span role="status" className="sr-only">
-                    {latest !== initialReply && replyStatus(isLoading, latest)}
+                    {!regenerationFailed && latest !== initialReply && replyStatus(isLoading, latest)}
                 </span>
                 {showScrollButton && (
                     <button

@@ -1,3 +1,4 @@
+import { LOCAL_MODEL } from '../lib/localTools';
 import { ReadableStream } from 'node:stream/web';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -92,5 +93,29 @@ it.each([
     regenerate();
     await waitFor(() => expect(saved().at(-1).metadata?.model).toBe('demo/retry'));
     expect(saved().map(m => m.content)).toEqual(['First question', 'New answer']);
+    expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('does not announce a ready reply when regeneration restores a new turn', async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(new Response('data: {"content":"First answer"}\n\n'))
+        .mockRejectedValueOnce(new Error('offline'));
+    setup(request);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Next' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Reply ready.'));
+    regenerate();
+    await screen.findByRole('alert');
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(saved().at(-1).content).toBe('First answer');
+});
+
+it('hides retry guidance when the model no longer offers regeneration', async () => {
+    setup(vi.fn().mockRejectedValue(new Error('offline')));
+    regenerate();
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: LOCAL_MODEL } });
+    expect(screen.queryByRole('button', { name: 'Regenerate' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
 });

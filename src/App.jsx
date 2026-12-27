@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { createInitialChatState, trimForRegenerate } from './lib/conversations';
 import { createApiClient } from './lib/apiClient';
+import { requestMessages } from './lib/requestMessages';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
@@ -387,12 +388,7 @@ function App() {
         try {
             const api = createApiClient({ baseUrl: backendUrl });
             await api.streamChat({
-                // Never include local tool inputs or outputs in a later model request.
-                messages: history
-                    .filter(
-                        msg => !msg.metadata?.local && !msg.metadata?.failed && msg.content.trim()
-                    )
-                    .map(msg => ({ role: msg.role, content: msg.content })),
+                messages: requestMessages(history),
                 model: selectedModel,
                 preferred_language: settings.language,
                 onDelta: content => {
