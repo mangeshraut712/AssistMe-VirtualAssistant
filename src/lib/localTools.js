@@ -34,7 +34,13 @@ function words(text) {
 
 // Rank sentences by repeated terms, then restore the selected sentences to source order.
 function highlights(text) {
-    const sentences = text.split(/(?<=[.!?。！？])\s+|\n+/u).filter(Boolean);
+    // Full-width stops and danda can end a sentence without a following space.
+    // Keep runs of punctuation and closing quotes with the sentence they end.
+    const sentences = text
+        .replace(/[。！？।॥]+[\p{Pe}\p{Pf}"']*/gu, '$&\n')
+        .split(/(?<=[.!?])\s+|\n+/u)
+        .map(line => line.trim())
+        .filter(Boolean);
     const vocabulary = sentences.map(line => new Set(words(line).filter(word => word.length > 3)));
     const counts = new Map();
     for (const terms of vocabulary) {
