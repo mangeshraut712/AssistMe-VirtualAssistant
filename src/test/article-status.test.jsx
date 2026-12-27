@@ -80,3 +80,50 @@ it('offers a clean retry when the current stream aborts during a read', async ()
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('First paragraph.')).toBeTruthy();
 });
+
+function bytes(s) {
+    return new ReadableStream({
+        start(c) {
+            for (const n of new TextEncoder().encode(s)) c.enqueue(Uint8Array.of(n));
+            c.close();
+        },
+    });
+}
+it.each([true, false])('renders fragmented Unicode and latches completion %s', async deep => {
+    const line = deep ? deepDelta : delta;
+    const end = deep ? 'data: [DONE]\n\n' : done;
+    search(
+        bytes((line.replace('First paragraph.', 'मंगल ग्रह') + end + line).replaceAll('\n', '\r\n')),
+        deep
+    );
+    await screen.findByRole('button', { name: 'Copy' });
+    expect(screen.getByText('मंगल ग्रह')).toBeTruthy();
+    expect(screen.queryByText('First paragraph.')).toBeNull();
+});
+it('shows returned sources in deep mode', async () => {
+    search(
+        bytes(
+            'data: {"type":"metadata","sources":[{"title":"Mars","url":"https://science.nasa.gov/mars/"}]}\n\n' +
+                deepDelta +
+                'data: [DONE]\n\n'
+        ),
+        true
+    );
+    await screen.findByRole('button', { name: 'Copy' });
+    expect(screen.getByText('Web Sources')).toBeTruthy();
+    expect(screen.queryByText(/No web sources/)).toBeNull();
+});
+it.each([true, false])(
+    'keeps mode disclosure when generated article includes references %s',
+    async deep => {
+        const text = 'Mars.\n\n## References\n1. https://science.nasa.gov/mars/';
+        const message = deep
+            ? 'data: ' + JSON.stringify({ type: 'content', delta: text }) + '\n\ndata: [DONE]\n\n'
+            : 'event: delta\ndata: ' + JSON.stringify({ content: text }) + '\n\n' + done;
+        search(message, deep);
+        await screen.findByRole('button', { name: 'Copy' });
+        expect(
+            screen.queryByText(deep ? /No web sources were returned/ : /Web search was off/)
+        ).toBeTruthy();
+    }
+);

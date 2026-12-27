@@ -608,16 +608,18 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                     ],
                     signal: controller.signal,
                     onError: () => {
+                        if (finished) return;
                         throw new Error('Article generation failed');
                     },
                     onDone: data => {
+                        if (finished) return;
                         finished = true;
                         if (!accumulatedContent.trim() && typeof data.response === 'string') {
                             accumulatedContent = data.response;
                         }
                     },
                     onDelta: delta => {
-                        if (!stillCurrent()) return;
+                        if (finished || !stillCurrent()) return;
                         accumulatedContent += delta;
                         setArticle(prev => ({ ...prev, content: accumulatedContent }));
                     },
@@ -1242,6 +1244,15 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                                                     >
                                                         References
                                                     </h2>
+                                                    {inlineRefs.length > 0 && (
+                                                        <p className="mb-4 text-sm">
+                                                            {article.deepSearch
+                                                                ? article.sources?.length
+                                                                    ? 'Article links may differ from the returned web sources.'
+                                                                    : 'No web sources were returned for this article.'
+                                                                : 'Web search was off for this article.'}
+                                                        </p>
+                                                    )}
                                                     <div className="space-y-2">
                                                         {uniqueRefs.map((ref, i) => {
                                                             let hostname = 'source';
