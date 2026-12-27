@@ -24,6 +24,56 @@ describe.each([
         fireEvent.click(button(tab));
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hello' } });
     }
+
+    it.each(['edit', 'clear', 'after', 'late error'])(
+        'does not show previous text after %s',
+        async step => {
+            let finish;
+            open(
+                () =>
+                    new Promise(resolve => {
+                        finish = resolve;
+                    })
+            );
+            fireEvent.click(button(action));
+            if (step === 'after') await act(async () => finish(reply('Old answer')));
+            const input = screen.getByRole('textbox');
+            if (step === 'clear') fireEvent.click(button('Clear draft'));
+            else fireEvent.change(input, { target: { value: 'New draft' } });
+            if (step !== 'after')
+                {await act(async () =>
+                    finish(step === 'late error' ? reply('') : reply('Old answer'))
+                );}
+            expect(input.value).toBe(step === 'clear' ? '' : 'New draft');
+            expect(screen.queryByText('Old answer')).toBeNull();
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+        }
+    );
+
+    it.each(['old first', 'old last'])('keeps a newer request current with %s', async order => {
+        const requests = [];
+        const signals = [];
+        open((_, options) => {
+            signals.push(options.signal);
+            return new Promise(resolve => requests.push(resolve));
+        });
+        fireEvent.click(button(action));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Second' } });
+        fireEvent.click(button(action));
+        expect(requests.length).toBe(2);
+        expect(signals[0].aborted).toBe(true);
+        expect(signals[1].aborted).toBe(false);
+        if (order === 'old first') {
+            await act(async () => requests[0](reply('Old')));
+            expect(screen.getAllByRole('combobox').every(x => x.disabled)).toBe(true);
+        }
+        await act(async () => requests[1](reply('New')));
+        if (order === 'old last') await act(async () => requests[0](reply('Old')));
+        expect(screen.getByText('New')).toBeTruthy();
+        expect(screen.queryByText('Old')).toBeNull();
+        expect(button('Copy')).toBeTruthy();
+    });
     it('locks languages until the response arrives and clears the previous translation on change', async () => {
         let finish;
         open(
@@ -79,5 +129,21 @@ it('clears a completed translation when the source language changes', async () =
     expect(screen.getByText('Translated result')).toBeTruthy();
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'ta' } });
     expect(screen.queryByText('Translated result')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+});
+
+it('discards a pending translation when a paste replaces the draft', async () => {
+    let finish;
+    vi.stubGlobal('fetch', () => new Promise(resolve => { finish = resolve; }));
+    vi.stubGlobal('navigator', { clipboard: { readText: async () => 'Pasted text' } });
+    render(<GrammarlyQuillbotPanel isOpen onClose={vi.fn()} />);
+    const click = name => fireEvent.click(screen.getByRole('button', { name }));
+    click('Translator');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Original' } });
+    click('Translate');
+    await act(async () => click('Paste'));
+    await act(async () => finish(reply('', 'Old answer')));
+    expect(screen.getByRole('textbox').value).toBe('Pasted text');
+    expect(screen.queryByText('Old answer')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
 });
