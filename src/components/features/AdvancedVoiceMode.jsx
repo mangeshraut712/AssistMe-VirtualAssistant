@@ -208,14 +208,16 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         window.speechSynthesis?.cancel();
     }, []);
 
-    useEffect(() => {
-        const justMuted = isMuted && !mutedRef.current;
-        mutedRef.current = isMuted;
-        if (justMuted && status === 'speaking') {
+    const toggleMute = useCallback(() => {
+        const muted = !mutedRef.current;
+        mutedRef.current = muted;
+        setIsMuted(muted);
+        // Audio may start before React renders the speaking status.
+        if (muted && activeTurnRef.current?.playing) {
             discardPendingReply();
             setStatus('idle');
         }
-    }, [isMuted, status, discardPendingReply]);
+    }, [discardPendingReply]);
 
     useEffect(() => {
         if (isOpen) return discardPendingReply;
@@ -539,6 +541,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                         finish();
                     };
                     source.onended = finish;
+                    activeTurnRef.current.playing = true;
                     source.start(0);
                     signal.addEventListener('abort', cancel, { once: true });
                 });
@@ -565,6 +568,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             utterance.rate = 1.0;
             utterance.pitch = 1.0;
 
+            activeTurnRef.current.playing = true;
             window.speechSynthesis.speak(utterance);
 
             await new Promise(resolve => {
@@ -952,7 +956,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     const processUserInput = useCallback(
         async text => {
             if (!text || activeTurnRef.current) return;
-            const turn = { controller: null };
+            const turn = { controller: null, playing: false };
             activeTurnRef.current = turn;
             setStatus('processing');
             setConversation(p => [...p, { role: 'user', content: text }]);
@@ -998,7 +1002,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
 
         const handleKeyDown = e => {
             if (e.key === 'Escape') onClose();
-            if (e.key === 'm' && e.ctrlKey) setIsMuted(prev => !prev);
+            if (e.key === 'm' && e.ctrlKey) toggleMute();
         };
 
         window.addEventListener('keydown', handleKeyDown);
@@ -1011,7 +1015,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                 playbackContextRef.current.close();
             }
         };
-    }, [isOpen, stopListening, onClose]);
+    }, [isOpen, stopListening, onClose, toggleMute]);
 
     if (!isOpen) return null;
 
@@ -1198,7 +1202,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                             <motion.button
                                 type="button"
                                 whileTap={{ scale: 0.95 }}
-                                onClick={() => setIsMuted(!isMuted)}
+                                onClick={toggleMute}
                                 aria-label={isMuted ? 'Unmute' : 'Mute'}
                                 className={cn(
                                     'p-3 rounded-full transition-all',
@@ -1692,7 +1696,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                         <motion.button
                             type="button"
                             whileTap={{ scale: 0.95 }}
-                            onClick={() => setIsMuted(!isMuted)}
+                            onClick={toggleMute}
                             aria-label={isMuted ? 'Unmute' : 'Mute'}
                             className={cn(
                                 'p-3 rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center',

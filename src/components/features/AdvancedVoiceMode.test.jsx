@@ -1,3 +1,4 @@
+import { startTransition } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdvancedVoiceMode, { cleanResponseText } from './AdvancedVoiceMode';
@@ -87,7 +88,7 @@ describe('AdvancedVoiceMode', () => {
             vi.useRealTimers();
         });
 
-        it.each(['mute', 'keyboard', 'orb', 'clear', 'close', 'finish'])('handles %s during Premium playback', async action => {
+        it.each(['mute', 'early mute', 'keyboard', 'orb', 'clear', 'close', 'finish'])('handles %s during Premium playback', async action => {
             const recognition = installSpeechRecognition();
             const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
             const socket = { readyState: 1, close: vi.fn() };
@@ -117,7 +118,16 @@ describe('AdvancedVoiceMode', () => {
                 turnComplete: true,
             };
             let playback;
-            act(() => { playback = socket.onmessage({ data: JSON.stringify({ serverContent }) }); });
+            act(() => {
+                const receive = () => { playback = socket.onmessage({ data: JSON.stringify({ serverContent }) }); };
+                if (action === 'early mute') startTransition(receive);
+                else receive();
+                if (action === 'early mute') {
+                    // The socket started playback before React committed the new status.
+                    expect(source.start).toHaveBeenCalledTimes(1);
+                    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+                }
+            });
             expect(source.start).toHaveBeenCalledTimes(1);
             if (action === 'mute') {
                 fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
@@ -129,7 +139,7 @@ describe('AdvancedVoiceMode', () => {
                 fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
             } else if (action === 'close') {
                 view.rerender(<AdvancedVoiceMode isOpen={false} onClose={vi.fn()} />);
-            } else {
+            } else if (action === 'finish') {
                 act(() => source.onended());
             }
             expect(source.stop).toHaveBeenCalledTimes(action === 'finish' ? 0 : 1);
