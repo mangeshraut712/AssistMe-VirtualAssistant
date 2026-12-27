@@ -5,6 +5,7 @@ import logging
 from ..providers import get_provider
 from ..services.file_service import (
     MAX_UPLOAD_BYTES,
+    ExtractionFailure,
     UploadRejected,
     file_service,
     read_limited,
@@ -144,8 +145,20 @@ async def extract_document(
         # Extract text
         text_content = await file_service.extract_text(saved_file["path"], saved_file["content_type"])
 
-        if not text_content:
-            return {"text": "Could not extract text from this document.", "description": "No text found."}
+        if isinstance(text_content, ExtractionFailure):
+            raise HTTPException(
+                status_code=422,
+                detail="Could not extract text. Try a readable PDF or plain text file.",
+            )
+
+        if not text_content or not text_content.strip():
+            detail = "Could not extract text from this document."
+            return {
+                "success": False,
+                "detail": detail,
+                "text": detail,
+                "description": "No text found.",
+            }
 
         analyzed = text_content[:DOCUMENT_ANALYSIS_LIMIT]
         messages = [

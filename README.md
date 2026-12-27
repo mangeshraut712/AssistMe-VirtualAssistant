@@ -86,6 +86,8 @@ First-class support for Indian languages.
 
 ### Document analysis
 
+Export Word files as readable PDF or plain text before uploading. If extraction fails, the document endpoint returns an error without requesting a summary.
+
 The upload panel shows a notice when analysis covers only the first 30,000 characters of extracted text. The document endpoint returns the full extracted text and reports the character counts in `coverage.included` and `coverage.total` alongside the summary.
 
 ---
