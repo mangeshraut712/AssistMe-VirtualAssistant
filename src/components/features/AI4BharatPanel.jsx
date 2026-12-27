@@ -1,3 +1,4 @@
+import { useStudioDraft } from '@/hooks/useStudioDraft';
 import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
 import { useState } from 'react';
@@ -265,7 +266,7 @@ const OverviewSection = ({ onTryDemo }) => {
 const ToolSection = ({ tool, backendUrl = '' }) => {
     const [sourceLanguage, setSourceLanguage] = useState('en');
     const [targetLanguage, setTargetLanguage] = useState('hi');
-    const [inputText, setInputText] = useState('');
+    const [inputText, setInputText] = useStudioDraft(tool);
     const [outputError, setOutputError] = useState('');
     const [outputText, setOutputText] = useState('');
     const request = useDraftRequest();

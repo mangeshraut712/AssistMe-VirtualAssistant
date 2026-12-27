@@ -1,3 +1,4 @@
+import { useStudioDraft } from '@/hooks/useStudioDraft';
 import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
 import { useRef, useState } from 'react';
@@ -93,7 +94,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
     const [activeMode, setActiveMode] = useState('standard');
     const [targetLang, setTargetLang] = useState('es');
 
-    const [inputText, setInputText] = useState('');
+    const [inputText, setInputText] = useStudioDraft('writing');
     const pasteVersion = useRef(0);
     const [rewriteError, setRewriteError] = useState('');
     const [outputText, setOutputText] = useState('');
