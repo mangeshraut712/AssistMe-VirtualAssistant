@@ -14,6 +14,7 @@
  * Both modes are 100% FREE!
  */
 
+import { joinApiUrl } from '@/lib/urls';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -292,7 +293,12 @@ const StyleButton = ({ style, selected, onClick }) => (
 // MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const ImageGenerationPanel = ({ isOpen, onClose }) => {
+const ImageGenerationPanel = ({
+    isOpen,
+    onClose,
+    backendUrl = '',
+    backendUnavailable = false,
+}) => {
     // State
     const [prompt, setPrompt] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
@@ -310,14 +316,14 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     // Check Premium Availability on Mount
     useEffect(() => {
         const checkPremiumStatus = async () => {
-            if (window.location.hostname.endsWith('.github.io')) {
+            if (backendUnavailable) {
                 setPremiumAvailable(false);
                 return;
             }
             try {
-                const response = await fetch('/api/gemini/image-status');
+                const response = await fetch(joinApiUrl(backendUrl, '/api/gemini/image-status'));
                 const data = await response.json();
-                setPremiumAvailable(data.available);
+                setPremiumAvailable(data.available === true);
 
                 if (!data.available && isPremium) {
                     // Auto-fallback to standard if premium selected but unavailable
@@ -339,7 +345,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
         if (isOpen) {
             checkPremiumStatus();
         }
-    }, [isOpen, isPremium]);
+    }, [isOpen, isPremium, backendUrl, backendUnavailable]);
 
     // Handle Premium Toggle
     const handlePremiumToggle = () => {
@@ -362,6 +368,10 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     // Generate Image
     const handleGenerate = async () => {
         if (!prompt.trim() || isGenerating) return;
+        if (backendUnavailable) {
+            setError('Set a valid Backend URL in Settings to generate images.');
+            return;
+        }
 
         setIsGenerating(true);
         setError(null);
@@ -369,7 +379,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
         try {
             const aspectConfig = ASPECT_RATIOS.find(a => a.id === aspectRatio);
 
-            const response = await fetch('/api/images/generate', {
+            const response = await fetch(joinApiUrl(backendUrl, '/api/images/generate'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
