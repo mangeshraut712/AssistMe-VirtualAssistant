@@ -663,12 +663,10 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
     // The research stream can include placeholders alongside actual web results.
     const realSources = (article?.sources || []).filter(source => {
         if (typeof source?.url !== 'string' || !isSafeHttpUrl(source.url)) return false;
-        const title = String(source.title || '').toLowerCase();
+        // Summary placeholders have no URL. Real article titles can mention AI summaries.
         return (
             !/^https?:[/][/]google[.]com[/]?$/i.test(source.url) &&
-            !hostnameIs(source.url, 'example.com') &&
-            !title.includes('ai knowledge base') &&
-            !title.includes('ai summary')
+            !hostnameIs(source.url, 'example.com')
         );
     });
 

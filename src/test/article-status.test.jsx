@@ -152,3 +152,20 @@ it.each([false, true])(
         expect(screen.getByText(real ? '1 source' : '0 sources')).toBeTruthy();
     }
 );
+
+it('keeps linked results whose titles mention summaries or knowledge bases', async () => {
+    const sources = [
+        { title: 'AI Summary', url: '' },
+        { title: 'OpenAI Summary', url: 'https://example.org/report' },
+        { title: 'Best AI summary tools', url: 'https://example.org/tools' },
+        { title: 'Building an AI Knowledge Base', url: 'https://example.org/guide' },
+    ];
+    const metadata = JSON.stringify({ type: 'metadata', sources });
+    search('data: ' + metadata + '\n\n' + deepDelta + 'data: [DONE]\n\n', true);
+    await screen.findByRole('button', { name: 'Copy' });
+    expect(screen.getByText('3 sources')).toBeTruthy();
+    expect(screen.getByText('Web Sources')).toBeTruthy();
+    for (const source of sources.slice(1)) {
+        expect(screen.getAllByRole('link').some(link => link.href === source.url)).toBe(true);
+    }
+});
