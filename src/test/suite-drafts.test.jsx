@@ -72,3 +72,23 @@ it('cancels translation and ignores a clipboard read that finishes after leaving
     expect((await openWriting()).value).toBe('Original draft');
     expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it('ignores a pending paste during the Writing Studio exit animation', async () => {
+    let finish;
+    vi.stubGlobal('navigator', {
+        clipboard: {
+            readText: () =>
+                new Promise(resolve => {
+                    finish = resolve;
+                }),
+        },
+    });
+    render(<UnifiedToolsPanel isOpen />);
+    type(screen.getByPlaceholderText(/Start writing/), 'Original draft');
+    click('Paste');
+    click('Indian AI Suite');
+    expect(screen.getByPlaceholderText(/Start writing/)).toBeTruthy();
+    finish('Late paste');
+    await screen.findByText('Overview');
+    expect((await openWriting()).value).toBe('Original draft');
+});

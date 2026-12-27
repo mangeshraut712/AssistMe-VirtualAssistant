@@ -1,7 +1,8 @@
 import { useStudioDraft } from '@/hooks/useStudioDraft';
 import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useIsPresent } from 'framer-motion';
 import {
     X,
     Wand2,
@@ -96,6 +97,11 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
 
     const [inputText, setInputText] = useStudioDraft('writing');
     const pasteVersion = useRef(0);
+    const isPresent = useIsPresent();
+    useLayoutEffect(() => {
+        // AnimatePresence keeps this panel mounted while it exits.
+        if (!isPresent) pasteVersion.current += 1;
+    }, [isPresent]);
     const [rewriteError, setRewriteError] = useState('');
     const [outputText, setOutputText] = useState('');
     const request = useDraftRequest();
@@ -193,6 +199,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
     };
 
     const handlePaste = async () => {
+        if (!isPresent) return;
         const version = ++pasteVersion.current;
         try {
             const text = await navigator.clipboard.readText();
