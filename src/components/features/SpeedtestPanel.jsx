@@ -44,22 +44,36 @@ import { cn } from '@/lib/utils';
 // Simulates TCP Slow Start and Congestion Avoidance for realistic curves
 
 // Storage
-const saveTest = r => {
+const RECENT_TEST_LIMIT = 3;
+const HISTORY_KEY = 'speedtest_v8';
+const isScalar = value => typeof value === 'string' || Number.isFinite(value);
+
+const readHistory = () => {
+    const rows = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
+    if (!Array.isArray(rows)) return null;
+    return rows.filter(row =>
+        row && isScalar(row.id) && isScalar(row.date) && isScalar(row.down) && isScalar(row.up) &&
+        (row.loss === 100 || isScalar(row.ping)) && (row.grade == null || isScalar(row.grade))
+    );
+};
+
+const getHistory = () => {
     try {
-        const h = JSON.parse(localStorage.getItem('speedtest_v8') || '[]');
-        localStorage.setItem('speedtest_v8', JSON.stringify([r, ...h].slice(0, 100)));
-        return [r, ...h].slice(0, 100);
+        return readHistory() ?? [];
     } catch {
         return [];
     }
 };
-const RECENT_TEST_LIMIT = 3;
 
-const getHistory = () => {
+const saveTest = result => {
     try {
-        return JSON.parse(localStorage.getItem('speedtest_v8') || '[]');
+        const saved = readHistory();
+        if (!saved) return null;
+        const next = [result, ...saved].slice(0, 100);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+        return next;
     } catch {
-        return [];
+        return null;
     }
 };
 
@@ -378,6 +392,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     const [uploadChart, setUploadChart] = useState(new Array(40).fill({ val: 0 }));
     const [latencyData, setLatencyData] = useState({ unloaded: [], download: [], upload: [] });
     const [history, setHistory] = useState(getHistory);
+    const [saveFailed, setSaveFailed] = useState(false);
     const [historyExpanded, setHistoryExpanded] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(isOpen);
     const [aiAnalysis, setAiAnalysis] = useState(null);
@@ -434,6 +449,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     if (isOpen !== historyOpen) {
         setHistoryOpen(isOpen);
         setHistoryExpanded(false);
+        setSaveFailed(false);
         if (isOpen) setHistory(getHistory());
     }
 
@@ -496,6 +512,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         if (status !== 'idle' && status !== 'complete') return;
 
         // Reset State
+        setSaveFailed(false);
         setTestError('');
         setAiAnalysis(null);
         setIsGeneratingAI(false);
@@ -778,7 +795,9 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             jitter: finalResults.jitter,
             loss: finalResults.loss,
         }));
-        setHistory(saveTest(finalResults));
+        const saved = saveTest(finalResults);
+        setSaveFailed(!saved);
+        if (saved) setHistory(saved);
         if (pings.length && downloadedBytes && uploadMbps)
             {generateConnectionAnalysis(finalResults, runId);}
     };
@@ -1468,6 +1487,9 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                         </GlassCard>
                     </div>
 
+                    {saveFailed && (
+                        <p role="status">This result could not be saved to browser history.</p>
+                    )}
                     {/* History Table */}
                     {history.length > 0 && (
                         <GlassCard className="p-6">
