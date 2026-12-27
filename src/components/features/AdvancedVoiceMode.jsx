@@ -230,6 +230,28 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     // SPEECH TO TEXT
     // ─────────────────────────────────────────────────────────────────────────
 
+    const stopListening = useCallback(() => {
+        if (levelFrameRef.current !== null) {
+            cancelAnimationFrame(levelFrameRef.current);
+            levelFrameRef.current = null;
+        }
+        if (recognitionRef.current) {
+            const recognition = recognitionRef.current;
+            recognitionRef.current = null;
+            recognition.stop();
+        }
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        if (audioContextRef.current) {
+            audioContextRef.current.close();
+            audioContextRef.current = null;
+        }
+        setAudioLevel(0);
+    }, []);
+
     const startListening = useCallback(() => {
         if (typeof window === 'undefined' || activeTurnRef.current) return;
         clearTimeout(restartTimerRef.current);
@@ -307,10 +329,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     ) {
                         return;
                     }
-                    if (status !== 'listening' && status !== 'speaking') {
-                        setAudioLevel(0);
-                        return;
-                    }
+                    if (recognitionRef.current !== recognition) return;
                     analyser.getByteFrequencyData(dataArray);
                     const average = dataArray.reduce((p, c) => p + c, 0) / dataArray.length;
                     setAudioLevel(average / 255);
@@ -363,8 +382,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                 silenceTimerRef.current = setTimeout(() => {
                     if (recognitionRef.current !== recognition) return;
                     silenceTimerRef.current = null;
-                    recognitionRef.current = null;
-                    recognition.stop();
+                    stopListening();
                     const finalText = accumulatedFinalTranscript.trim();
                     console.log('[Voice] Processing complete transcript:', finalText);
                     if (processRef.current && finalText) {
@@ -393,37 +411,13 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         recognition.onend = () => {
             if (recognitionRef.current !== recognition) return;
             recognitionRef.current = null;
-            console.log('[Voice] Recognition ended');
-            if (silenceTimerRef.current) {
-                clearTimeout(silenceTimerRef.current);
-            }
+            stopListening();
+            setStatus(current => (current === 'listening' ? 'idle' : current));
         };
 
         recognitionRef.current = recognition;
         recognition.start();
-    }, [status]);
-
-    const stopListening = useCallback(() => {
-        if (levelFrameRef.current !== null) {
-            cancelAnimationFrame(levelFrameRef.current);
-            levelFrameRef.current = null;
-        }
-        if (recognitionRef.current) {
-            const recognition = recognitionRef.current;
-            recognitionRef.current = null;
-            recognition.stop();
-        }
-        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        if (audioContextRef.current) {
-            audioContextRef.current.close();
-            audioContextRef.current = null;
-        }
-        setAudioLevel(0);
-    }, []);
+    }, [stopListening]);
 
     // ─────────────────────────────────────────────────────────────────────────
     // AUDIO PLAYBACK (IMPROVED)
@@ -1006,16 +1000,20 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
         };
 
         window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onClose, toggleMute]);
+
+    useEffect(() => {
+        if (!isOpen) return;
         return () => {
             stopListening();
             window.speechSynthesis?.cancel();
-            window.removeEventListener('keydown', handleKeyDown);
             // Cleanup audio context
             if (playbackContextRef.current && playbackContextRef.current.state !== 'closed') {
                 playbackContextRef.current.close();
             }
         };
-    }, [isOpen, stopListening, onClose, toggleMute]);
+    }, [isOpen, stopListening]);
 
     if (!isOpen) return null;
 

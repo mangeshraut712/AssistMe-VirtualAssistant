@@ -34,6 +34,7 @@ function installSpeechRecognition() {
 
     return {
         starts: () => instances.length,
+        end: () => instances.at(-1).onend(),
         emitError(error) {
             const recognition = instances.at(-1);
             recognition.onerror?.({ error });
@@ -88,7 +89,7 @@ describe('AdvancedVoiceMode', () => {
             vi.useRealTimers();
         });
 
-        it.each(['mute', 'early mute', 'keyboard', 'orb', 'clear', 'close', 'finish'])('handles %s during Premium playback', async action => {
+        it.each(['mute', 'early mute', 'keyboard', 'orb', 'clear', 'close', 'finish', 'finish then clear'])('handles %s during Premium playback', async action => {
             const recognition = installSpeechRecognition();
             const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
             const socket = { readyState: 1, close: vi.fn() };
@@ -139,10 +140,15 @@ describe('AdvancedVoiceMode', () => {
                 fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
             } else if (action === 'close') {
                 view.rerender(<AdvancedVoiceMode isOpen={false} onClose={vi.fn()} />);
-            } else if (action === 'finish') {
-                act(() => source.onended());
+            } else if (action.startsWith('finish')) {
+                act(() => {
+                    source.onended();
+                    if (action === 'finish') return;
+                    // Abort before the playback promise resumes.
+                    fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+                });
             }
-            expect(source.stop).toHaveBeenCalledTimes(action === 'finish' ? 0 : 1);
+            expect(source.stop).toHaveBeenCalledTimes(action.startsWith('finish') ? 0 : 1);
             await act(async () => { await playback; });
             expect(socket.close).toHaveBeenCalledTimes(1);
             if (action === 'orb') {
@@ -350,6 +356,39 @@ describe('AdvancedVoiceMode', () => {
         }
     });
 
+    it.each(['end', 'new callback'])('keeps listening state in sync after %s', async action => {
+        const recognition = installSpeechRecognition();
+        const track = { stop: vi.fn() };
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+        });
+        vi.stubGlobal('AudioContext', class {
+            createAnalyser() { return { frequencyBinCount: 1, getByteFrequencyData() {} }; }
+            createMediaStreamSource() { return { connect() {} }; }
+            close() { return Promise.resolve(); }
+        });
+        try {
+            const view = render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+            await act(async () => clickOrb());
+            if (action === 'new callback') {
+                const close = vi.fn();
+                view.rerender(<AdvancedVoiceMode isOpen onClose={close} />);
+                expect(track.stop).not.toHaveBeenCalled();
+                fireEvent.keyDown(window, { key: 'Escape' });
+                expect(close).toHaveBeenCalledTimes(1);
+            }
+            act(() => recognition.end());
+            expect(track.stop).toHaveBeenCalledTimes(1);
+            expect(screen.getByRole('button', { name: 'Start listening' })).toBeTruthy();
+            await act(async () => clickOrb());
+            expect(recognition.starts()).toBe(2);
+        } finally {
+            vi.unstubAllGlobals();
+            delete navigator.mediaDevices;
+        }
+    });
+
     it('does not sample a closed visualizer after listening restarts', async () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const frames = [];
@@ -433,10 +472,10 @@ describe('AdvancedVoiceMode', () => {
                 await Promise.resolve();
             });
 
+            expect(contexts[0].analyser.getByteFrequencyData).toHaveBeenCalled();
             await restartListening();
-            const live = contexts.find(
-                context => context.analyser.getByteFrequencyData.mock.calls.length > 0
-            );
+            const live = contexts.at(-1);
+            expect(live.analyser.getByteFrequencyData).toHaveBeenCalled();
             expect(live).toBeTruthy();
             const pending = frames.map(frame => frame.callback);
             pending.forEach(callback => callback());
