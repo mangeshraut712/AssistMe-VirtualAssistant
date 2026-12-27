@@ -120,11 +120,21 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
     };
 
     const stopReadback = useRef(null);
+    const previousContent = useRef(message.content);
     // More tokens can arrive while the user listens to the selected snapshot.
     const showActions = !isUser && Boolean(message.content) && !isLoading;
     useEffect(() => {
         return () => stopReadback.current?.();
     }, [message.id, showActions]);
+
+    useEffect(() => {
+        // Replies without IDs share an index. Only appending tokens keeps
+        // the same reply when a stream updates that slot.
+        if (typeof message.content !== 'string' || !message.content.startsWith(previousContent.current)) {
+            stopReadback.current?.();
+        }
+        previousContent.current = message.content;
+    }, [message.content]);
 
     const handleSpeak = () => {
         const speech = window.speechSynthesis;

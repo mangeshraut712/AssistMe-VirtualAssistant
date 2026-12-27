@@ -296,7 +296,7 @@ it.each(['Send', 'Enter', 'Regenerate', 'Local', 'Stop then local'])(
         await waitFor(() => expect(input.disabled).toBe(true));
         expect(session.abort).toHaveBeenCalledTimes(1);
         late(result);
-        finish(new Response('data: {"content":"Done"}\n\n'));
+        await act(async () => finish(new Response('data: {"content":"Done"}\n\n')));
         await waitFor(() => expect(input.disabled).toBe(false));
         expect(input.value).toBe(action === 'Regenerate' ? 'draft' : '');
         click('Start Dictation');

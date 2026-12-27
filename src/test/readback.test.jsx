@@ -95,3 +95,19 @@ it('keeps the spoken snapshot active across tokens until the control disappears'
     rerender(reply(''));
     expect(speech.cancel).toHaveBeenCalledTimes(1);
 });
+
+it('stops an idless partial reply when a stream error replaces the spoken text', () => {
+    const speech = mockSpeech();
+    const reply = content => (
+        <MessageBubble message={{ role: 'assistant', content }} renderContent={text => text} />
+    );
+    const { rerender, unmount } = render(reply('Partial reply'));
+    fireEvent.click(screen.getByRole('button', { name: 'Read Aloud' }));
+    rerender(reply('Partial reply continues'));
+    expect(speech.cancel).not.toHaveBeenCalled();
+    rerender(reply('No reply from the chat service.'));
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Read Aloud' })).toBeTruthy();
+    unmount();
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+});
