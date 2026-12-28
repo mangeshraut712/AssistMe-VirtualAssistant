@@ -3,7 +3,7 @@ import { createInitialChatState, saveHistory, trimForRegenerate } from './lib/co
 import { createApiClient } from './lib/apiClient';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation, matchPath } from 'react-router-dom';
 import { LOCAL_MODEL, runLocalTool } from './lib/localTools';
 import { sanitizeBackendUrl } from './utils/urlSafety';
 import './workspace.css';
@@ -232,21 +232,33 @@ function App() {
         root.classList.add(dark ? 'dark' : 'light');
     }, [dark]);
 
+    // Full-screen panels can cover the sidebar or reserve their own shortcut.
+    const chatSearchEnabled =
+        location.pathname === '/' || Boolean(matchPath('/tools/json', location.pathname));
     useEffect(() => {
+        if (!chatSearchEnabled) return;
         const search = event => {
             if (
                 (event.metaKey || event.ctrlKey) &&
                 event.key.toLowerCase() === 'k' &&
-                location.pathname === '/'
+                !event.defaultPrevented &&
+                !event.isComposing &&
+                !event.altKey &&
+                !event.shiftKey &&
+                !event.target.closest?.('[role="dialog"], dialog')
             ) {
                 event.preventDefault();
                 setShowSidebar(true);
-                requestAnimationFrame(() => document.getElementById('chat-search')?.select());
+                requestAnimationFrame(() => {
+                    const input = document.getElementById('chat-search');
+                    input?.focus();
+                    input?.select();
+                });
             }
         };
         window.addEventListener('keydown', search);
         return () => window.removeEventListener('keydown', search);
-    }, [location.pathname]);
+    }, [chatSearchEnabled]);
 
     // Keep viewport height accurate on mobile Safari/Chrome
     useEffect(() => {
@@ -475,6 +487,7 @@ function App() {
             style={{ height: 'var(--app-height, 100vh)' }}
         >
             <Sidebar
+                chatSearchEnabled={chatSearchEnabled}
                 show={showSidebar}
                 onClose={() => setShowSidebar(false)}
                 onNewChat={createNewChat}
