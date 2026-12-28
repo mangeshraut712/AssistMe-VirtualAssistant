@@ -1,3 +1,10 @@
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -40,7 +47,6 @@ import {
     BarChart2,
     Newspaper,
     Terminal,
-    X,
 } from 'lucide-react';
 
 // --- DATASETS ---
@@ -339,7 +345,6 @@ const COLORS = [
 const BenchmarkPage = () => {
     const [filterType, setFilterType] = useState('All');
     const [sortBy, setSortBy] = useState('aaii');
-    const [selectedNews, setSelectedNews] = useState(null);
 
     // --- Derived Data ---
     const filteredModels = useMemo(
@@ -868,9 +873,10 @@ const BenchmarkPage = () => {
                             <RadarChart
                                 cx="50%"
                                 cy="50%"
-                                outerRadius="80%"
+                                outerRadius="95%"
+                                margin={{ left: 54, right: 54, top: 30, bottom: 20 }}
                                 data={filteredModels.slice(0, 5).map(m => ({
-                                    name: m.name.split(' ')[0],
+                                    name: m.name,
                                     Intelligence: m.aaii,
                                     Coding: m.coding,
                                     Knowledge: m.mmlu,
@@ -880,7 +886,7 @@ const BenchmarkPage = () => {
                                 <PolarGrid stroke="var(--border)" />
                                 <PolarAngleAxis
                                     dataKey="name"
-                                    tick={{ fill: 'var(--foreground)', fontSize: 10 }}
+                                    tick={{ fill: 'var(--foreground)', fontSize: 10, width: 44 }}
                                 />
                                 <PolarRadiusAxis
                                     angle={30}
@@ -1194,52 +1200,34 @@ const BenchmarkPage = () => {
                         <h2 className="text-xl font-bold text-foreground">Latest AI News</h2>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {AI_NEWS.map((news, idx) => (
-                            <div
-                                key={idx}
-                                className="p-4 bg-card border border-border rounded-xl shadow-xs hover:bg-accent/50 transition-colors cursor-pointer"
-                                onClick={() => setSelectedNews(news)}
-                            >
-                                <p className="font-semibold text-foreground mb-1">{news.title}</p>
-                                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                    <span>{news.source}</span>
-                                    <span>{news.time}</span>
-                                </div>
-                            </div>
+                        {AI_NEWS.map(news => (
+                            <Dialog key={news.title}>
+                                <DialogTrigger className="p-4 text-left bg-card border border-border rounded-xl shadow-xs hover:bg-accent/50 transition-colors cursor-pointer">
+                                    <span className="block font-semibold text-foreground mb-1">
+                                        {news.title}
+                                    </span>
+                                    <span className="flex items-center justify-between text-xs text-muted-foreground">
+                                        <span>{news.source}</span>
+                                        <span>{news.time}</span>
+                                    </span>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-2xl w-[calc(100%-2rem)] max-h-[80vh] overflow-y-auto">
+                                    <DialogTitle className="text-xl font-bold pr-8">
+                                        {news.title}
+                                    </DialogTitle>
+                                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                                        <span className="font-medium">{news.source}</span>
+                                        <span>{news.time}</span>
+                                    </div>
+                                    <DialogDescription className="text-base text-foreground leading-relaxed">
+                                        {news.content}
+                                    </DialogDescription>
+                                </DialogContent>
+                            </Dialog>
                         ))}
                     </div>
                 </section>
             </div>
-
-            {/* News Modal */}
-            {selectedNews && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-card border border-border rounded-xl shadow-xl max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-                        <div className="p-6">
-                            <div className="flex justify-between items-start mb-4">
-                                <h3 className="text-xl font-bold text-foreground pr-4">
-                                    {selectedNews.title}
-                                </h3>
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedNews(null)}
-                                    aria-label="Close news"
-                                    className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent transition-colors"
-                                >
-                                    <X className="h-5 w-5" aria-hidden="true" />
-                                </button>
-                            </div>
-                            <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
-                                <span className="font-medium">{selectedNews.source}</span>
-                                <span>{selectedNews.time}</span>
-                            </div>
-                            <p className="text-foreground leading-relaxed">
-                                {selectedNews.content}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 };

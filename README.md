@@ -53,7 +53,7 @@ The latest update introduces a massively reorganized codebase, enterprise-grade 
 A revolutionary "Search & Synthesis" engine that generates comprehensive, wiki-style articles on any topic.
 - **Deep Web Search:** Aggregates data from multiple sources.
 - **AI Synthesis:** Generates deep-dive articles with citations.
-- **Streaming Architecture:** Real-time content generation with visible thought process.
+- **Article status:** Standard mode generates text without web search. Deep Research lists returned sources when available. Interrupted or empty replies show an incomplete notice. Copy and Share become available only after a nonempty article finishes.
 
 ### 🎙️ **Advanced Voice Mode**
 Real-time, natural conversation with aggressively optimized latency.
@@ -66,18 +66,24 @@ A complete generative art workstation built right into the chat.
 - **Multi-Model Support:** Flux, DALL-E, Stable Diffusion.
 - **Style Presets:** One-click styles for Anime, Digital Art, Photorealism, and 3D Render.
 - **Smart Prompting:** Automatic prompt enhancement for better results.
+- **Gallery:** Retry a failed preview without resubmitting the prompt. Download reports HTTP errors and non-image responses instead of saving them as PNG files.
 
 ### ⚡ **Speedtest Ultra**
 A professional-grade network diagnostic tool.
 - **Neural Diagnostics:** Analyzes connection quality for specific use cases (Gaming, 4K Streaming).
 - **Granular Metrics:** Measures Jitter, Bufferbloat, and Packet Loss alongside speed.
 - **Real-time Graphs:** Visualization of TCP stream stability.
+- **Recent Tests** shows the latest three runs. Choose **View All** to see up to 100 runs saved in this browser, then **Show Less** to collapse the list.
 
 ### JSON formatter
+
+Press **Ctrl+K** or **Command+K** to search chats without losing a JSON draft. In Grokipedia, the shortcut searches articles instead.
 
 Open **JSON formatter** from the sidebar to validate, format, or minify JSON without an API key or backend. Input stays in the browser tab and is not saved. Formatting preserves large integers, duplicate keys, and string escapes.
 
 ### 🇮🇳 **Native Multilingual Support**
+Writing Studio starts a new translation with the language selected in Settings. Choosing another target in Translator leaves the chat preference unchanged.
+
 First-class support for Indian languages.
 - **22+ Languages:** Hindi, Marathi, Tamil, Telugu, Gujarati, and more.
 - **Script Handling:** Correct rendering of complex Indic scripts.

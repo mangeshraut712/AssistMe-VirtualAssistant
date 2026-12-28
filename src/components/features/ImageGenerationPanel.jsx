@@ -14,6 +14,7 @@
  * Both modes are 100% FREE!
  */
 
+import { joinApiUrl } from '@/lib/urls';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -31,8 +32,9 @@ import {
     Crown,
     Trash2,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, compositionHandlers, isCompositionKey } from '@/lib/utils';
 
+const DOWNLOAD_ERROR = 'Could not download this image. Try again later.';
 const COPY_LINK_ERROR = 'Could not copy the image link. Open the image to copy its URL.';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -116,6 +118,7 @@ const ImageSkeleton = ({ aspect = 'aspect-square' }) => (
 // Gallery Item with loading state
 const GalleryItem = ({ item, index, onDownload, onCopyLink, onViewFull, onDelete, copiedId }) => {
     const [isLoading, setIsLoading] = React.useState(true);
+    const [attempt, setAttempt] = React.useState(0);
     const [hasError, setHasError] = React.useState(false);
 
     return (
@@ -156,10 +159,11 @@ const GalleryItem = ({ item, index, onDownload, onCopyLink, onViewFull, onDelete
                         <p className="text-sm text-muted-foreground">Failed to load</p>
                         <button
                             onClick={() => {
+                                setAttempt(value => value + 1);
                                 setHasError(false);
                                 setIsLoading(true);
                             }}
-                            className="text-xs text-purple-500 hover:underline mt-2"
+                            className="relative z-10 text-xs text-purple-500 hover:underline mt-2"
                         >
                             Retry
                         </button>
@@ -169,6 +173,7 @@ const GalleryItem = ({ item, index, onDownload, onCopyLink, onViewFull, onDelete
 
             {/* Image */}
             <motion.img
+                key={attempt}
                 src={item.url}
                 alt={item.prompt || 'Generated image'}
                 className={cn('w-full h-full object-cover', isLoading && 'opacity-0')}
@@ -225,6 +230,8 @@ const GalleryItem = ({ item, index, onDownload, onCopyLink, onViewFull, onDelete
                             )}
                         </motion.button>
                         <motion.button
+                            type="button"
+                            aria-label="Download image"
                             onClick={e => {
                                 e.stopPropagation();
                                 onDownload(item.url, item.id);
@@ -286,7 +293,12 @@ const StyleButton = ({ style, selected, onClick }) => (
 // MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const ImageGenerationPanel = ({ isOpen, onClose }) => {
+const ImageGenerationPanel = ({
+    isOpen,
+    onClose,
+    backendUrl = '',
+    backendUnavailable = false,
+}) => {
     // State
     const [prompt, setPrompt] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
@@ -304,14 +316,14 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     // Check Premium Availability on Mount
     useEffect(() => {
         const checkPremiumStatus = async () => {
-            if (window.location.hostname.endsWith('.github.io')) {
+            if (backendUnavailable) {
                 setPremiumAvailable(false);
                 return;
             }
             try {
-                const response = await fetch('/api/gemini/image-status');
+                const response = await fetch(joinApiUrl(backendUrl, '/api/gemini/image-status'));
                 const data = await response.json();
-                setPremiumAvailable(data.available);
+                setPremiumAvailable(data.available === true);
 
                 if (!data.available && isPremium) {
                     // Auto-fallback to standard if premium selected but unavailable
@@ -333,7 +345,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
         if (isOpen) {
             checkPremiumStatus();
         }
-    }, [isOpen, isPremium]);
+    }, [isOpen, isPremium, backendUrl, backendUnavailable]);
 
     // Handle Premium Toggle
     const handlePremiumToggle = () => {
@@ -356,6 +368,10 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     // Generate Image
     const handleGenerate = async () => {
         if (!prompt.trim() || isGenerating) return;
+        if (backendUnavailable) {
+            setError('Set a valid Backend URL in Settings to generate images.');
+            return;
+        }
 
         setIsGenerating(true);
         setError(null);
@@ -363,7 +379,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
         try {
             const aspectConfig = ASPECT_RATIOS.find(a => a.id === aspectRatio);
 
-            const response = await fetch('/api/images/generate', {
+            const response = await fetch(joinApiUrl(backendUrl, '/api/images/generate'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -394,7 +410,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                     id: Date.now() + i,
                     url: img.url,
                     aspect: getAspectClass(aspectRatio),
-                    prompt: img.prompt,
+                    prompt: img.prompt || prompt,
                     originalPrompt: img.originalPrompt,
                     model: modelName,
                     provider: img.provider || 'Pollinations.ai',
@@ -426,7 +442,16 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
     const handleDownload = async (url, id) => {
         try {
             const response = await fetch(url);
+            if (!response.ok) {
+                setError(DOWNLOAD_ERROR);
+                return;
+            }
             const blob = await response.blob();
+            if (!blob.size || !blob.type.startsWith('image/')) {
+                setError(DOWNLOAD_ERROR);
+                return;
+            }
+            setError(current => (current === DOWNLOAD_ERROR ? null : current));
             const blobUrl = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = blobUrl;
@@ -436,7 +461,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
             document.body.removeChild(link);
             window.URL.revokeObjectURL(blobUrl);
         } catch {
-            window.open(url, '_blank');
+            setError(DOWNLOAD_ERROR);
         }
     };
 
@@ -616,6 +641,7 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                         {/* Error Message */}
                         {error && (
                             <motion.div
+                                role="alert"
                                 initial={{ opacity: 0, y: -10 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 className="mb-3 px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-xl text-red-500 text-sm flex items-center gap-2"
@@ -685,7 +711,12 @@ const ImageGenerationPanel = ({ isOpen, onClose }) => {
                                 type="text"
                                 value={prompt}
                                 onChange={e => setPrompt(e.target.value)}
-                                onKeyDown={e => e.key === 'Enter' && handleGenerate()}
+                                {...compositionHandlers}
+                                onKeyDown={e => {
+                                    if (!isCompositionKey(e) && e.key === 'Enter') {
+                                        handleGenerate();
+                                    }
+                                }}
                                 placeholder="Describe your imagination..."
                                 className="flex-1 bg-transparent border-none placeholder:text-muted-foreground/60 focus:outline-hidden h-12 text-base"
                                 disabled={isGenerating}

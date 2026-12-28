@@ -18,7 +18,7 @@ import {
     PanelLeftClose,
 } from 'lucide-react';
 import Mark from './Mark';
-import { cn } from '@/lib/utils';
+import { cn, compositionHandlers, isCompositionKey } from '@/lib/utils';
 
 // Animation variants
 const sidebarVariants = {
@@ -134,8 +134,14 @@ const ChatItem = ({
                     className="flex-1 bg-transparent text-sm focus:outline-hidden min-w-0"
                     autoFocus
                     autoComplete="off"
+                    {...compositionHandlers}
                     onKeyDown={e => {
-                        if (e.key === 'Enter') finishEditing(onSaveEdit);
+                        if (isCompositionKey(e)) return;
+                        if (e.key === 'Enter') {
+                            // Focus returns to Rename. Don't activate it with the same Enter.
+                            e.preventDefault();
+                            if (!e.repeat) finishEditing(onSaveEdit);
+                        }
                         if (e.key === 'Escape') finishEditing(onCancelEdit);
                     }}
                     onClick={e => e.stopPropagation()}
@@ -196,6 +202,9 @@ const ChatItem = ({
                             e.stopPropagation();
                             onStartEdit(chat);
                         }}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && e.repeat) e.preventDefault();
+                        }}
                         ref={renameButtonRef}
                         aria-label="Rename chat"
                         className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
@@ -242,6 +251,7 @@ const Sidebar = ({
     onRenameChat,
     onDeleteChat,
     activePath,
+    chatSearchEnabled = true,
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [editingChatId, setEditingChatId] = useState(null);
@@ -376,7 +386,7 @@ const Sidebar = ({
                                     )}
                                     autoComplete="off"
                                 />
-                                {!searchTerm && (
+                                {chatSearchEnabled && !searchTerm && (
                                     <kbd className="absolute right-3 top-1/2 -translate-y-1/2 bg-muted rounded px-1.5 text-xs text-muted-foreground hidden md:block">
                                         {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}K
                                     </kbd>

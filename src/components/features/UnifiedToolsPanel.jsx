@@ -9,6 +9,7 @@
  * - Mobile-optimized design
  */
 
+import { StudioDrafts } from '@/hooks/useStudioDraft';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Wand2, Globe, ChevronRight, LayoutGrid } from 'lucide-react';
@@ -141,7 +142,7 @@ const MobileTabButton = ({ active, onClick, icon: Icon, label, color }) => {
     );
 };
 
-const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '' }) => {
+const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '', preferredLanguage }) => {
     const [activeSuite, setActiveSuite] = useState('writing');
 
     if (!isOpen) return null;
@@ -278,7 +279,7 @@ const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '' }) => {
 
             {/* Main Content */}
             <main className="flex-1 relative pt-14 md:pt-0 pb-20 md:pb-0 h-full overflow-hidden">
-                <AnimatePresence mode="wait">
+                <SuiteTransition>
                     {activeSuite === 'writing' && (
                         <motion.div
                             key="writing"
@@ -291,6 +292,7 @@ const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                             <GrammarlyQuillbotPanel
                                 isOpen={true}
                                 isEmbedded={true}
+                                preferredLanguage={preferredLanguage}
                                 backendUrl={backendUrl}
                             />
                         </motion.div>
@@ -311,10 +313,18 @@ const UnifiedToolsPanel = ({ isOpen, onClose, backendUrl = '' }) => {
                             />
                         </motion.div>
                     )}
-                </AnimatePresence>
+                </SuiteTransition>
             </main>
         </motion.div>
     );
 };
+
+function SuiteTransition({ children }) {
+    return (
+        <StudioDrafts>
+            <AnimatePresence mode="wait">{children}</AnimatePresence>
+        </StudioDrafts>
+    );
+}
 
 export default UnifiedToolsPanel;

@@ -22,7 +22,7 @@ asyncpg>=0.32.0,<1.0.0  # Async PostgreSQL driver
 # ============================================
 # Caching & Message Queue
 # ============================================
-redis[hiredis]>=8.1.0,<9.0.0
+redis[hiredis]>=8.2.1,<9.0.0
 
 # ============================================
 # HTTP Clients (async-first)
@@ -37,13 +37,13 @@ aiohttp>=3.14.5,<4.0.0
 orjson>=3.13.0,<4.0.0       # Fast JSON parsing (10x faster)
 ujson>=6.1.0,<7.0.0          # Alternative fast JSON
 aiofiles>=25.1.0,<26.0.0      # Async file operations
-python-multipart>=0.0.34      # Form/file uploads
+python-multipart>=0.0.37      # Form/file uploads
 
 # ============================================
 # Security & Authentication
 # ============================================
 python-jose[cryptography]>=3.5.0,<4.0.0
-passlib[bcrypt]>=1.7.4,<2.0.0
+passlib[bcrypt]>=1.9.6,<2.0.0
 bcrypt>=5.1.0                 # Direct verifier for legacy bcrypt hashes
 argon2-cffi>=25.1.0,<26.0.0   # Modern password hashing (PasswordHasher API)
 
@@ -71,7 +71,7 @@ gtts>=2.5.4,<3.0.0
 # ============================================
 # RAG / Vector Embeddings / ML
 # ============================================
-sentence-transformers>=6.2.0,<7.0.0
+sentence-transformers>=6.3.0,<7.0.0
 faiss-cpu>=1.16.1,<2.0.0
 pypdf>=7.1.1,<8.0.0
 numpy>=2.5.5,<3.0.0          # NumPy 2.x compatibility

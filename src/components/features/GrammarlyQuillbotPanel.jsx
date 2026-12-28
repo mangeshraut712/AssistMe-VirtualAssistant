@@ -1,5 +1,8 @@
+import { useStudioDraft } from '@/hooks/useStudioDraft';
+import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useIsPresent } from 'framer-motion';
 import {
     X,
     Wand2,
@@ -12,6 +15,7 @@ import {
     SplitSquareHorizontal,
     Type,
 } from 'lucide-react';
+import { languages } from '@/lib/languages';
 import { createApiClient } from '@/lib/apiClient';
 
 const TOOLS = [
@@ -78,29 +82,41 @@ const SUMMARIZE_MODES = [
     },
 ];
 
-const LANGUAGES = [
-    { id: 'es', label: 'Spanish' },
-    { id: 'fr', label: 'French' },
-    { id: 'de', label: 'German' },
-    { id: 'hi', label: 'Hindi' },
-    { id: 'zh', label: 'Chinese' },
-    { id: 'ja', label: 'Japanese' },
-];
-
-const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUrl = '' }) => {
+const GrammarlyQuillbotPanel = ({
+    isOpen,
+    onClose,
+    isEmbedded = false,
+    backendUrl = '',
+    preferredLanguage = 'en',
+}) => {
     const [activeTool, setActiveTool] = useState('paraphrase');
     const [activeMode, setActiveMode] = useState('standard');
-    const [targetLang, setTargetLang] = useState('es');
+    const [targetOverride, setTargetOverride] = useState(null);
+    const targetLang =
+        targetOverride ?? (languages.some(lang => lang.code === preferredLanguage) ? preferredLanguage : 'en');
 
-    const [inputText, setInputText] = useState('');
+    const [inputText, setInputText] = useStudioDraft('writing');
+    const pasteVersion = useRef(0);
+    const isPresent = useIsPresent();
+    const pasteTarget = useRef(false);
+    useLayoutEffect(() => {
+        // An interrupted exit can restore this same draft before the read finishes.
+        pasteTarget.current = isPresent;
+        return () => {
+            pasteTarget.current = false;
+        };
+    }, [isPresent]);
+    const [rewriteError, setRewriteError] = useState('');
     const [outputText, setOutputText] = useState('');
-    const [isProcessing, setIsProcessing] = useState(false);
+    const request = useDraftRequest();
+    const { isProcessing } = request;
     const [viewMode, setViewMode] = useState('split'); // split, focus
     const [prevTool, setPrevTool] = useState(activeTool);
 
     if (activeTool !== prevTool) {
         setPrevTool(activeTool);
         setOutputText('');
+        setRewriteError('');
         if (activeTool === 'paraphrase') setActiveMode('standard');
         if (activeTool === 'summarize') setActiveMode('paragraph');
     }
@@ -120,7 +136,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
             return `${mode?.prompt || 'Summarize this text.'}\n\nText:\n${inputText}`;
         }
         if (activeTool === 'translate') {
-            const lang = LANGUAGES.find(l => l.id === targetLang)?.label || targetLang;
+            const lang = languages.find(l => l.code === targetLang)?.name || targetLang;
             return `Translate the following text to ${lang}. Return ONLY the translated text.\n\nText:\n${inputText}`;
         }
         return inputText;
@@ -128,8 +144,9 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
 
     const runEnhance = async () => {
         if (!inputText.trim()) return;
-        setIsProcessing(true);
+        const signal = request.start();
         setOutputText('');
+        setRewriteError('');
 
         try {
             let accumulatedContent = '';
@@ -137,6 +154,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
             const api = createApiClient({ baseUrl: backendUrl });
 
             await api.streamChat({
+                signal,
                 model: 'x-ai/grok-4.1-fast:free',
                 messages: [
                     {
@@ -147,25 +165,51 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                     { role: 'user', content: getPrompt() },
                 ],
                 onDelta: delta => {
+                    if (signal.aborted) return;
                     accumulatedContent += delta;
                     setOutputText(accumulatedContent);
+                },
+                onDone: data => {
+                    if (signal.aborted) return;
+                    if (!accumulatedContent.trim() && typeof data?.response === 'string') {
+                        accumulatedContent = data.response;
+                        setOutputText(accumulatedContent);
+                    }
                 },
                 onError: err => {
                     const msg = typeof err === 'string' ? err : err?.message || JSON.stringify(err);
                     throw new Error(msg);
                 },
             });
+            if (signal.aborted) return;
+            if (!accumulatedContent.trim()) {
+                throw new Error('No text was returned. Please try again.');
+            }
         } catch (err) {
-            setOutputText(`Error: ${err?.message || String(err)}`);
+            if (signal.aborted) return;
+            setOutputText('');
+            setRewriteError(`Error: ${err?.message || String(err)}`);
         } finally {
-            setIsProcessing(false);
+            request.finish(signal);
         }
     };
 
+    const editDraft = text => {
+        pasteVersion.current += 1;
+        request.cancel();
+        setOutputText('');
+        setRewriteError('');
+        setInputText(text);
+    };
+
     const handlePaste = async () => {
+        if (!isPresent) return;
+        const version = ++pasteVersion.current;
         try {
             const text = await navigator.clipboard.readText();
-            setInputText(text);
+            if (pasteTarget.current && version === pasteVersion.current && text.trim()) {
+                editDraft(text);
+            }
         } catch (err) {
             console.error('Failed to read clipboard', err);
         }
@@ -280,13 +324,19 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                             Target:
                         </span>
                         <select
+                            aria-label="Target language"
                             value={targetLang}
-                            onChange={e => setTargetLang(e.target.value)}
+                            disabled={isProcessing}
+                            onChange={e => {
+                                setTargetOverride(e.target.value);
+                                setOutputText('');
+                                setRewriteError('');
+                            }}
                             className="bg-muted/50 border border-border text-xs rounded-md px-2 py-1 focus:ring-2 focus:ring-indigo-500 outline-hidden"
                         >
-                            {LANGUAGES.map(lang => (
-                                <option key={lang.id} value={lang.id}>
-                                    {lang.label}
+                            {languages.map(lang => (
+                                <option key={lang.code} value={lang.code}>
+                                    {lang.name}
                                 </option>
                             ))}
                         </select>
@@ -303,7 +353,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                     <div className="flex-1 relative group">
                         <textarea
                             value={inputText}
-                            onChange={e => setInputText(e.target.value)}
+                            onChange={e => editDraft(e.target.value)}
                             placeholder="Start writing or paste text here..."
                             className="w-full h-full p-6 bg-transparent border-none resize-none focus:outline-hidden text-lg leading-relaxed font-serif placeholder:font-sans placeholder:text-muted-foreground/40"
                             spellCheck="false"
@@ -318,13 +368,19 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                         )}
                         {inputText && (
                             <button
-                                onClick={() => setInputText('')}
+                                aria-label="Clear draft"
+                                onClick={() => editDraft('')}
                                 className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors opacity-0 group-hover:opacity-100"
                             >
                                 <X className="h-4 w-4" />
                             </button>
                         )}
                     </div>
+                    {rewriteError && (
+                        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+                            {rewriteError}
+                        </p>
+                    )}
                     <div className="p-4 border-t border-border flex justify-between items-center bg-background/50 backdrop-blur-xs">
                         <div className="text-xs text-muted-foreground font-mono">
                             {inputText.length} chars •{' '}
@@ -382,7 +438,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                                 </div>
                             )}
                         </div>
-                        {outputText && (
+                        {outputText && !isProcessing && (
                             <div className="p-4 border-t border-border flex justify-between items-center bg-background/50 backdrop-blur-xs">
                                 <div className="text-xs text-muted-foreground font-mono">
                                     Generated by Grok 4.1

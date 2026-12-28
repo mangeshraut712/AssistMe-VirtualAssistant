@@ -13,12 +13,14 @@ function sanitizeMessage(message) {
     };
 }
 
-function sanitizeConversation(conversation, index) {
+function sanitizeConversation(conversation, index, reserved) {
     if (!conversation || typeof conversation !== 'object') return null;
-    const id =
-        typeof conversation.id === 'number' && Number.isFinite(conversation.id)
-            ? conversation.id
-            : index + 1;
+    // Preserve the old positional fallback if it does not claim an explicit ID.
+    const id = Number.isFinite(conversation.id)
+        ? conversation.id
+        : reserved.has(index + 1)
+          ? null
+          : index + 1;
     const title =
         typeof conversation.title === 'string' && conversation.title.trim()
             ? conversation.title
@@ -29,18 +31,73 @@ function sanitizeConversation(conversation, index) {
     return { id, title, messages };
 }
 
-export function loadStoredConversations(storage) {
+function parseHistory(saved) {
     try {
-        const store = storage ?? globalThis.localStorage;
-        const saved = store?.getItem('conversations');
         if (!saved) return null;
         const parsed = JSON.parse(saved);
         if (!Array.isArray(parsed)) return null;
-        const conversations = parsed.map(sanitizeConversation).filter(Boolean);
+        // Both the initial load and saveHistory must repair the same rows identically.
+        const reserved = new Set(parsed.map(row => row?.id).filter(Number.isFinite));
+        const conversations = parsed
+            .map((row, index) => sanitizeConversation(row, index, reserved))
+            .filter(Boolean);
+        const seen = new Set();
+        let nextId = parsed.length + 1;
+        for (const chat of conversations) {
+            if (chat.id === null || seen.has(chat.id)) {
+                while (reserved.has(nextId)) nextId++;
+                chat.id = nextId++;
+            }
+            seen.add(chat.id);
+        }
         return conversations.length > 0 ? conversations : null;
     } catch {
         return null;
     }
+}
+
+export function loadStoredConversations(storage) {
+    try {
+        return parseHistory((storage ?? globalThis.localStorage)?.getItem('conversations'));
+    } catch {
+        return null;
+    }
+}
+
+// The editor replaces changed objects and retains the rest by reference.
+// Compare against this tab's last successful save, never against a foreign snapshot.
+export function saveHistory(storage, previous, current, pendingRenames) {
+    // Let blocked reads propagate. An unreadable history is not an empty one.
+    const latest = parseHistory(storage.getItem('conversations')) ?? [];
+    if (previous === current) return latest;
+
+    const before = new Map(previous.map(chat => [chat.id, chat]));
+    const after = new Map(current.map(chat => [chat.id, chat]));
+    const storedIds = new Set(latest.map(chat => chat.id));
+    const merged = current.filter(chat => {
+        if (storedIds.has(chat.id)) return false;
+        const old = before.get(chat.id);
+        // Preserve new messages but don't restore unrelated, remotely deleted chats.
+        return !old || old.messages !== chat.messages;
+    });
+    for (const saved of latest) {
+        const old = before.get(saved.id);
+        const local = after.get(saved.id);
+        if (!old) {
+            merged.push(saved);
+        } else if (local) {
+            // A first message can suggest a title, but a user rename takes priority.
+            const autoTitle = old.title === DEFAULT_TITLE && saved.title === DEFAULT_TITLE;
+            const changedTitle = local.title !== old.title && pendingRenames.has(saved.id);
+            merged.push({
+                ...saved,
+                title: changedTitle || autoTitle ? local.title : saved.title,
+                messages: old.messages === local.messages ? saved.messages : local.messages,
+            });
+        }
+    }
+    storage.setItem('conversations', JSON.stringify(merged));
+    return merged;
 }
 
 export function createInitialChatState(storage, now = Date.now()) {
@@ -59,7 +116,7 @@ export function createInitialChatState(storage, now = Date.now()) {
     } catch {
         currentChatId = conversations[0].id;
     }
-    return { conversations, currentChatId };
+    return { conversations, currentChatId, savedConversations: stored ?? [] };
 }
 
 /**

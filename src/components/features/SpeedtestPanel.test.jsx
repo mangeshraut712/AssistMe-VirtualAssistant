@@ -57,9 +57,62 @@ describe('SpeedtestPanel', () => {
 
         expect(screen.getByText('Speedtest Ultra')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Close speed test' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /view all/i })).toBeNull();
         expect(screen.getByText('123.4')).toBeTruthy();
         expect(screen.getByText('45.6')).toBeTruthy();
         expect(screen.getByText('A+')).toBeTruthy();
+    });
+
+    it('hides View All when exactly three saved runs fit', () => {
+        const runs = [1, 2, 3].map(id => ({
+            id, date: '2026-01-15T12:00:00.000Z', down: id, up: 20, ping: 12, grade: 'A',
+        }));
+        localStorage.setItem('speedtest_v8', JSON.stringify(runs));
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        expect(screen.queryByRole('button', { name: /view all/i })).toBeNull();
+    });
+
+    it('expands all saved runs and restores the compact view on reopen', () => {
+        const history = Array.from({ length: 100 }, (_, id) => ({
+            id,
+            date: '2026-01-15T12:00:00.000Z',
+            down: 1000 - id,
+            up: 40,
+            ping: 12,
+            grade: 'A',
+        }));
+        localStorage.setItem('speedtest_v8', JSON.stringify(history));
+        const view = render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        const toggle = screen.getByRole('button', { name: /view all/i });
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        fireEvent.click(toggle);
+        expect(screen.getAllByRole('row')).toHaveLength(101);
+        expect(screen.getByText('901')).toBeTruthy();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: /show less/i }));
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+        fireEvent.click(toggle);
+        view.rerender(<SpeedtestPanel isOpen={false} onClose={vi.fn()} />);
+        view.rerender(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        expect(screen.getAllByRole('row')).toHaveLength(4);
+        expect(localStorage.getItem('speedtest_v8')).toBe(JSON.stringify(history));
+    });
+
+    it('skips damaged entries without hiding valid older runs or rewriting storage', () => {
+        const runs = [1, 2, 3, 4].map(id => ({
+            id, date: '2026-01-15', down: 900 + id, up: 20, ping: 10, grade: 'A',
+        }));
+        runs.splice(3, 0, null, { ...runs[0], id: 5, down: {} });
+        const raw = JSON.stringify(runs);
+        localStorage.setItem('speedtest_v8', raw);
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: /view all/i }));
+        expect(screen.getAllByRole('row')).toHaveLength(5);
+        expect(screen.getByText('904')).toBeTruthy();
+        expect(localStorage.getItem('speedtest_v8')).toBe(raw);
     });
 
     it('reloads history when the panel is opened again', () => {
@@ -89,9 +142,10 @@ describe('SpeedtestPanel test run', () => {
     let clock;
     let release;
 
-    const installRun = ({ holdDownload = false, offline = false, lostPings = 0 } = {}) => {
+    const installRun = ({ holdDownload = false, offline = false, lostPings = 0, lastProbe = 0 } = {}) => {
         clock = 0;
         let pingCount = 0;
+        let loaded = 0;
         release = () => {};
         vi.stubGlobal('performance', { now: () => clock });
         vi.stubGlobal(
@@ -119,6 +173,16 @@ describe('SpeedtestPanel test run', () => {
                             }),
                         },
                     };
+                }
+                if (href.includes('/api/speedtest/ping') && init?.method === 'HEAD' && ++loaded === 2 && lastProbe) {
+                    if (lastProbe === Infinity) {
+                        return new Promise(resolve => {
+                            init.signal.addEventListener('abort', () => resolve({ ok: false }), { once: true });
+                        });
+                    }
+                    await new Promise(resolve => setTimeout(resolve, lastProbe));
+                    clock += lastProbe;
+                    return { ok: true };
                 }
                 if (href.includes('/api/speedtest/ping') && init?.method !== 'HEAD') {
                     if (pingCount < lostPings) {
@@ -167,6 +231,30 @@ describe('SpeedtestPanel test run', () => {
         vi.unstubAllGlobals();
     });
 
+    it('keeps saved runs visible when the new result exceeds storage quota', async () => {
+        installRun();
+        const raw = JSON.stringify([{ id: 1, date: '2026-01-15', down: 901, up: 20, ping: 10, grade: 'A' }]);
+        localStorage.setItem('speedtest_v8', raw);
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('Storage full', 'QuotaExceededError');
+        });
+        try {
+            fireEvent.click(screen.getByText('START'));
+            await flush();
+            expect(write).toHaveBeenCalledWith('speedtest_v8', expect.any(String));
+            expect(screen.getByText('901')).toBeTruthy();
+            expect(screen.getByText(/could not be saved/i)).toBeTruthy();
+            expect(localStorage.getItem('speedtest_v8')).toBe(raw);
+        } finally {
+            write.mockRestore();
+        }
+        fireEvent.click(screen.getByText('RETEST'));
+        expect(screen.queryByText(/could not be saved/i)).toBeNull();
+        await flush();
+        expect(JSON.parse(localStorage.getItem('speedtest_v8'))).toHaveLength(2);
+    });
+
     it('saves the speeds, ping and jitter measured during the run', async () => {
         installRun();
         render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
@@ -180,6 +268,61 @@ describe('SpeedtestPanel test run', () => {
         expect(saved.ping).toBe(20);
         expect(saved.jitter).toBe(20);
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does not infer gaming or call quality from missing latency', async () => {
+        installRun({ lostPings: 20 });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        expect(screen.queryByText('Crystal Clear')).toBeNull();
+        expect(screen.queryByText('E-Sports Ready')).toBeNull();
+        expect(screen.queryByText('STABLE')).toBeNull();
+        expect(screen.getByText('Latency unavailable')).toBeTruthy();
+    });
+
+    it('includes a late upload probe before saving the grade', async () => {
+        installRun({ lastProbe: 200 });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const [saved] = JSON.parse(localStorage.getItem('speedtest_v8'));
+        expect(saved.grade).toBe('D');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('finishes without guessing a grade when the upload probe stalls', async () => {
+        installRun({ lastProbe: Infinity });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const [saved] = JSON.parse(localStorage.getItem('speedtest_v8'));
+        expect(saved.grade).toBe('-');
+        expect(saved.up).toBeCloseTo(10.5, 1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('cancels outstanding probes when stopped during finalization', async () => {
+        installRun({ lastProbe: Infinity });
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await act(() => vi.advanceTimersByTimeAsync(1300));
+        const signal = fetch.mock.calls.at(-1)[1].signal;
+        expect(signal.aborted).toBe(false);
+        fireEvent.click(screen.getByText('STOP'));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(signal.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(localStorage.getItem('speedtest_v8')).toBeNull();
+    });
+
+    it('centers the idle median between the two middle samples', async () => {
+        installRun();
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('START'));
+        await flush();
+        const marker = screen.getByRole('img', { name: 'Idle Latency median: 20.0 ms' });
+        expect(marker.style.left).toBe('10%');
     });
 
     it('reports failed latency probes and labels the local analysis honestly', async () => {

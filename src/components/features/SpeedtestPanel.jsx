@@ -44,20 +44,36 @@ import { cn } from '@/lib/utils';
 // Simulates TCP Slow Start and Congestion Avoidance for realistic curves
 
 // Storage
-const saveTest = r => {
+const RECENT_TEST_LIMIT = 3;
+const HISTORY_KEY = 'speedtest_v8';
+const isScalar = value => typeof value === 'string' || Number.isFinite(value);
+
+const readHistory = () => {
+    const rows = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
+    if (!Array.isArray(rows)) return null;
+    return rows.filter(row =>
+        row && isScalar(row.id) && isScalar(row.date) && isScalar(row.down) && isScalar(row.up) &&
+        (row.loss === 100 || isScalar(row.ping)) && (row.grade == null || isScalar(row.grade))
+    );
+};
+
+const getHistory = () => {
     try {
-        const h = JSON.parse(localStorage.getItem('speedtest_v8') || '[]');
-        localStorage.setItem('speedtest_v8', JSON.stringify([r, ...h].slice(0, 100)));
-        return [r, ...h].slice(0, 100);
+        return readHistory() ?? [];
     } catch {
         return [];
     }
 };
-const getHistory = () => {
+
+const saveTest = result => {
     try {
-        return JSON.parse(localStorage.getItem('speedtest_v8') || '[]');
+        const saved = readHistory();
+        if (!saved) return null;
+        const next = [result, ...saved].slice(0, 100);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+        return next;
     } catch {
-        return [];
+        return null;
     }
 };
 
@@ -262,6 +278,8 @@ const BoxPlot = ({ label, count, min, max, median, q1, q3, color }) => {
                         />
                         <div
                             className="absolute top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full z-20 bg-neutral-900 dark:bg-white"
+                            role="img"
+                            aria-label={`${label} median: ${median.toFixed(1)} ms`}
                             style={{ left: `${scale(median)}%` }}
                         />
                         {/* Whiskers */}
@@ -374,11 +392,14 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     const [uploadChart, setUploadChart] = useState(new Array(40).fill({ val: 0 }));
     const [latencyData, setLatencyData] = useState({ unloaded: [], download: [], upload: [] });
     const [history, setHistory] = useState(getHistory);
+    const [saveFailed, setSaveFailed] = useState(false);
+    const [historyExpanded, setHistoryExpanded] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(isOpen);
     const [aiAnalysis, setAiAnalysis] = useState(null);
     const [isGeneratingAI, setIsGeneratingAI] = useState(false);
 
     // Refs
+    const probeController = useRef(null);
     const stopRef = useRef(false);
     const runRef = useRef(0);
 
@@ -417,6 +438,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         }
         return () => {
             stopRef.current = true;
+            probeController.current?.abort();
             // A cancelled run returns early without touching the UI, so a panel that was
             // closed mid-run would otherwise reopen still showing STOP and a live progress
             setStatus('idle');
@@ -426,6 +448,8 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
 
     if (isOpen !== historyOpen) {
         setHistoryOpen(isOpen);
+        setHistoryExpanded(false);
+        setSaveFailed(false);
         if (isOpen) setHistory(getHistory());
     }
 
@@ -488,6 +512,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         if (status !== 'idle' && status !== 'complete') return;
 
         // Reset State
+        setSaveFailed(false);
         setTestError('');
         setAiAnalysis(null);
         setIsGeneratingAI(false);
@@ -567,6 +592,26 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         // 2. Real Download Test (Streaming 25MB)
         setStatus('download');
         const dlPings = [];
+        const ulPings = [];
+        const probes = [];
+        const controller = new AbortController();
+        probeController.current = controller;
+        const sampleLatency = samples => {
+            const started = performance.now();
+            probes.push(
+                fetch(`${baseUrl}/api/speedtest/ping`, {
+                    method: 'HEAD',
+                    cache: 'no-store',
+                    signal: controller.signal,
+                })
+                    .then(response => {
+                        if (response.ok && !controller.signal.aborted && !cancelled()) {
+                            samples.push(performance.now() - started);
+                        }
+                    })
+                    .catch(() => {})
+            );
+        };
         let downloadedBytes = 0;
         const dlStartTime = performance.now();
         let lastReportTime = dlStartTime;
@@ -602,16 +647,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                     lastReportTime = now;
 
                     // Sample latency under load
-                    const pStart = performance.now();
-                    fetch(`${baseUrl}/api/speedtest/ping`, {
-                        method: 'HEAD',
-                        cache: 'no-store',
-                    })
-                        .then(response => {
-                            if (response.ok && !cancelled())
-                                {dlPings.push(performance.now() - pStart);}
-                        })
-                        .catch(() => {});
+                    sampleLatency(dlPings);
                 }
             }
         } catch (e) {
@@ -620,11 +656,10 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         }
         const dlEndTime = performance.now();
         if (cancelled()) return;
-        setLatencyData(prev => ({ ...prev, download: dlPings }));
+        setLatencyData(prev => ({ ...prev, download: [...dlPings] }));
 
         // 3. Real Upload Test (10MB Payload)
         setStatus('upload');
-        const ulPings = [];
         const uploadSize = 10485760; // 10MB
         const randomData = new Uint8Array(uploadSize);
         // getRandomValues() rejects views over 65536 bytes, so fill the payload in chunks
@@ -657,16 +692,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                         setProgress(55 + Math.round((e.loaded / e.total) * 45));
 
                         if (now - lastReportTime > 200) {
-                            const pStart = performance.now();
-                            fetch(`${baseUrl}/api/speedtest/ping`, {
-                                method: 'HEAD',
-                                cache: 'no-store',
-                            })
-                                .then(response => {
-                                    if (response.ok && !cancelled())
-                                        {ulPings.push(performance.now() - pStart);}
-                                })
-                                .catch(() => {});
+                            sampleLatency(ulPings);
                             lastReportTime = now;
                         }
                     }
@@ -697,7 +723,23 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             clearInterval(checkStop);
         }
         if (cancelled()) return;
-        setLatencyData(prev => ({ ...prev, upload: ulPings }));
+        // Let the last in-flight samples settle without extending the throughput timing.
+        let deadline;
+        try {
+            await Promise.race([
+                Promise.all(probes),
+                new Promise(resolve => {
+                    controller.signal.addEventListener('abort', resolve, { once: true });
+                    deadline = setTimeout(resolve, 1500);
+                }),
+            ]);
+        } finally {
+            clearTimeout(deadline);
+            controller.abort();
+            if (probeController.current === controller) probeController.current = null;
+        }
+        if (cancelled()) return;
+        setLatencyData({ unloaded: pings, download: dlPings, upload: ulPings });
 
         if (!pings.length && !downloadedBytes && !uploadMbps) {
             setStatus('idle');
@@ -721,24 +763,17 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         const finalUp = uploadMbps;
         const finalPing = pings.length > 0 ? pings.reduce((a, b) => a + b, 0) / pings.length : 0;
 
-        const avgUnloaded = pings.length > 0 ? pings.reduce((a, b) => a + b, 0) / pings.length : 0;
-        const avgLoaded =
-            ((dlPings.length > 0
-                ? dlPings.reduce((a, b) => a + b, 0) / dlPings.length
-                : avgUnloaded) +
-                (ulPings.length > 0
-                    ? ulPings.reduce((a, b) => a + b, 0) / ulPings.length
-                    : avgUnloaded)) /
-            2;
-        const bufferbloatScore = Math.max(0, avgLoaded - avgUnloaded);
-
-        let grade = 'A+';
-        if (bufferbloatScore > 5) grade = 'A';
-        if (bufferbloatScore > 15) grade = 'B';
-        if (bufferbloatScore > 35) grade = 'C';
-        if (bufferbloatScore > 70) grade = 'D';
-
-        if (!pings.length || (!dlPings.length && !ulPings.length)) grade = '-';
+        // A missing phase is not a measurement of zero extra latency.
+        let grade = '-';
+        if (pings.length && dlPings.length && ulPings.length) {
+            const mean = samples => samples.reduce((a, b) => a + b, 0) / samples.length;
+            const bufferbloatScore = (mean(dlPings) + mean(ulPings)) / 2 - finalPing;
+            grade = 'A+';
+            if (bufferbloatScore > 5) grade = 'A';
+            if (bufferbloatScore > 15) grade = 'B';
+            if (bufferbloatScore > 35) grade = 'C';
+            if (bufferbloatScore > 70) grade = 'D';
+        }
         setBufferbloat({ grade });
 
         const finalResults = {
@@ -760,13 +795,16 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
             jitter: finalResults.jitter,
             loss: finalResults.loss,
         }));
-        setHistory(saveTest(finalResults));
+        const saved = saveTest(finalResults);
+        setSaveFailed(!saved);
+        if (saved) setHistory(saved);
         if (pings.length && downloadedBytes && uploadMbps)
             {generateConnectionAnalysis(finalResults, runId);}
     };
 
     const reset = () => {
         stopRef.current = true;
+        probeController.current?.abort();
         setStatus('idle');
         setProgress(0);
     };
@@ -777,7 +815,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
         return {
             min: s[0],
             max: s[s.length - 1],
-            median: s[Math.floor(s.length / 2)],
+            median: (s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2,
             q1: s[Math.floor(s.length * 0.25)],
             q3: s[Math.floor(s.length * 0.75)],
         };
@@ -795,6 +833,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
     });
 
     const qs = getQualityScores();
+    const missingLatency = status === 'complete' && latencyData.unloaded.length === 0;
 
     if (!isOpen) return null;
 
@@ -958,7 +997,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                         Ping
                                     </div>
                                     <div className="text-xl font-bold text-neutral-900 dark:text-white tabular-nums">
-                                        {metrics.ping}
+                                        {missingLatency ? '—' : metrics.ping}
                                         <span className="text-xs ml-0.5 opacity-50">ms</span>
                                     </div>
                                 </div>
@@ -967,7 +1006,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                         Jitter
                                     </div>
                                     <div className="text-xl font-bold text-neutral-900 dark:text-white tabular-nums">
-                                        {metrics.jitter}
+                                        {missingLatency ? '—' : metrics.jitter}
                                         <span className="text-xs ml-0.5 opacity-50">ms</span>
                                     </div>
                                 </div>
@@ -999,7 +1038,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                     </GlassCard>
 
                     {/* Connection Quality Indicator */}
-                    {status === 'complete' && metrics.down > 0 && (
+                    {status === 'complete' && !missingLatency && metrics.down > 0 && (
                         <motion.div
                             initial={{ opacity: 0, y: 20, scale: 0.95 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1071,15 +1110,15 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                         <MetricCard
                             icon={Activity}
                             label="Ping"
-                            value={metrics.ping}
+                            value={missingLatency ? '—' : metrics.ping}
                             unit="ms"
                             color="text-emerald-500"
-                            subtext={`${metrics.pingMin} - ${metrics.pingMax} ms`}
+                            subtext={missingLatency ? 'No samples' : `${metrics.pingMin} - ${metrics.pingMax} ms`}
                         />
                         <MetricCard
                             icon={Waves}
                             label="Jitter"
-                            value={metrics.jitter}
+                            value={missingLatency ? '—' : metrics.jitter}
                             unit="ms"
                             color="text-amber-500"
                             subtext="Variance"
@@ -1137,7 +1176,9 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                 </h3>
                             </div>
                             <div className="h-[180px] sm:h-[220px] md:h-[250px] w-full">
-                                {status === 'complete' ? (
+                                {missingLatency ? (
+                                    <span>Latency unavailable</span>
+                                ) : status === 'complete' ? (
                                     <ResponsiveContainer width="100%" height="100%">
                                         <RadarChart
                                             cx="50%"
@@ -1357,7 +1398,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                         Neural Diagnostics
                                     </h3>
                                 </div>
-                                {status === 'complete' && (
+                                {status === 'complete' && !missingLatency && (
                                     <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-green-100 dark:bg-green-500/20 text-green-600 text-[10px] font-bold">
                                         <Activity className="h-3 w-3" />
                                         STABLE
@@ -1384,13 +1425,13 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                     {
                                         k: 'Gaming Performance',
                                         v:
-                                            metrics.ping < 30
+                                            missingLatency ? 'Unavailable' : metrics.ping < 30
                                                 ? 'E-Sports Ready'
                                                 : metrics.ping < 60
                                                   ? 'Good'
                                                   : 'Lags Likely',
                                         i: Gamepad2,
-                                        c: metrics.ping < 30 ? 'text-emerald-500' : 'text-rose-500',
+                                        c: missingLatency ? 'text-neutral-400' : metrics.ping < 30 ? 'text-emerald-500' : 'text-rose-500',
                                     },
                                     {
                                         k: 'Cloud Workloads',
@@ -1407,12 +1448,12 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                     {
                                         k: 'Video Calls',
                                         v:
-                                            metrics.jitter < 10
+                                            missingLatency ? 'Unavailable' : metrics.jitter < 10
                                                 ? 'Crystal Clear'
                                                 : 'Potential Choppiness',
                                         i: Video,
                                         c:
-                                            metrics.jitter < 10
+                                            missingLatency ? 'text-neutral-400' : metrics.jitter < 10
                                                 ? 'text-emerald-500'
                                                 : 'text-amber-500',
                                     },
@@ -1446,14 +1487,28 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                         </GlassCard>
                     </div>
 
+                    {saveFailed && (
+                        <p role="status">This result could not be saved to browser history.</p>
+                    )}
                     {/* History Table */}
                     {history.length > 0 && (
                         <GlassCard className="p-6">
                             <div className="flex items-center justify-between mb-6">
                                 <h3 className="font-bold">Recent Tests</h3>
-                                <button className="text-xs font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1">
-                                    VIEW ALL <ArrowDown className="h-3 w-3" />
-                                </button>
+                                {history.length > RECENT_TEST_LIMIT && (
+                                    <button
+                                        type="button"
+                                        aria-expanded={historyExpanded}
+                                        onClick={() => setHistoryExpanded(open => !open)}
+                                        className="text-xs font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1"
+                                    >
+                                        {historyExpanded ? 'SHOW LESS' : 'VIEW ALL'}
+                                        <ArrowDown
+                                            aria-hidden="true"
+                                            className={`h-3 w-3 ${historyExpanded ? 'rotate-180' : ''}`}
+                                        />
+                                    </button>
+                                )}
                             </div>
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-sm">
@@ -1467,7 +1522,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                                        {history.slice(0, 3).map(h => (
+                                        {(historyExpanded ? history : history.slice(0, RECENT_TEST_LIMIT)).map(h => (
                                             <tr key={h.id} className="group">
                                                 <td className="py-3 text-neutral-500">
                                                     {new Date(h.date).toLocaleDateString()}
@@ -1485,7 +1540,7 @@ const SpeedtestPanel = ({ isOpen, onClose, backendUrl }) => {
                                                     </span>
                                                 </td>
                                                 <td className="py-3">
-                                                    {h.ping}{' '}
+                                                    {h.loss === 100 ? '—' : h.ping}{' '}
                                                     <span className="text-[10px] text-neutral-400">
                                                         ms
                                                     </span>

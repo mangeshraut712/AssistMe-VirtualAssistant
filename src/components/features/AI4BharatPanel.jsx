@@ -1,3 +1,5 @@
+import { useStudioDraft } from '@/hooks/useStudioDraft';
+import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
 import { useState } from 'react';
 import {
@@ -264,9 +266,11 @@ const OverviewSection = ({ onTryDemo }) => {
 const ToolSection = ({ tool, backendUrl = '' }) => {
     const [sourceLanguage, setSourceLanguage] = useState('en');
     const [targetLanguage, setTargetLanguage] = useState('hi');
-    const [inputText, setInputText] = useState('');
+    const [inputText, setInputText] = useStudioDraft(tool);
+    const [outputError, setOutputError] = useState('');
     const [outputText, setOutputText] = useState('');
-    const [isProcessing, setIsProcessing] = useState(false);
+    const request = useDraftRequest();
+    const { isProcessing } = request;
 
     const indianLanguages = [
         { code: 'en', name: 'English' },
@@ -302,9 +306,17 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
         return '';
     };
 
+    const editDraft = text => {
+        request.cancel();
+        setInputText(text);
+        setOutputText('');
+        setOutputError('');
+    };
+
     const handleAction = async () => {
         if (!inputText.trim()) return;
-        setIsProcessing(true);
+        const signal = request.start();
+        setOutputError('');
         setOutputText('');
 
         try {
@@ -313,24 +325,39 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
             const api = createApiClient({ baseUrl: backendUrl });
 
             await api.streamChat({
+                signal,
                 model: 'x-ai/grok-4.1-fast:free',
                 messages: [
                     { role: 'system', content: getSystemPrompt() },
                     { role: 'user', content: inputText },
                 ],
                 onDelta: delta => {
+                    if (signal.aborted) return;
                     accumulatedContent += delta;
                     setOutputText(accumulatedContent);
+                },
+                onDone: data => {
+                    if (signal.aborted) return;
+                    if (!accumulatedContent.trim() && typeof data?.response === 'string') {
+                        accumulatedContent = data.response;
+                        setOutputText(accumulatedContent);
+                    }
                 },
                 onError: err => {
                     const msg = typeof err === 'string' ? err : err?.message || JSON.stringify(err);
                     throw new Error(msg);
                 },
             });
+            if (signal.aborted) return;
+            if (!accumulatedContent.trim()) {
+                throw new Error('No text was returned. Please try again.');
+            }
         } catch (error) {
-            setOutputText('Error: ' + error.message);
+            if (signal.aborted) return;
+            setOutputText('');
+            setOutputError('Error: ' + error.message);
         } finally {
-            setIsProcessing(false);
+            request.finish(signal);
         }
     };
 
@@ -359,7 +386,12 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                         {tool !== 'dictionary' && (
                             <select
                                 value={sourceLanguage}
-                                onChange={e => setSourceLanguage(e.target.value)}
+                                disabled={isProcessing}
+                                onChange={e => {
+                                    setSourceLanguage(e.target.value);
+                                    setOutputText('');
+                                    setOutputError('');
+                                }}
                                 className="bg-transparent text-sm font-medium px-2 py-1 focus:outline-hidden cursor-pointer"
                             >
                                 {indianLanguages.map(lang => (
@@ -378,7 +410,12 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
 
                         <select
                             value={targetLanguage}
-                            onChange={e => setTargetLanguage(e.target.value)}
+                            disabled={isProcessing}
+                            onChange={e => {
+                                setTargetLanguage(e.target.value);
+                                setOutputText('');
+                                setOutputError('');
+                            }}
                             className="bg-transparent text-sm font-medium px-2 py-1 focus:outline-hidden cursor-pointer"
                         >
                             {indianLanguages.map(lang => (
@@ -398,7 +435,7 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                         <div className="relative group">
                             <textarea
                                 value={inputText}
-                                onChange={e => setInputText(e.target.value)}
+                                onChange={e => editDraft(e.target.value)}
                                 placeholder={
                                     tool === 'dictionary'
                                         ? 'Enter a word to define...'
@@ -408,7 +445,8 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                             />
                             {inputText && (
                                 <button
-                                    onClick={() => setInputText('')}
+                                    aria-label="Clear draft"
+                                    onClick={() => editDraft('')}
                                     className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors"
                                 >
                                     <X className="h-4 w-4" />
@@ -421,7 +459,9 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                             Output
                         </label>
                         <div className="relative h-64 p-6 border border-border rounded-2xl bg-muted/30 overflow-y-auto text-lg leading-relaxed shadow-inner">
-                            {outputText ? (
+                            {outputError ? (
+                                <p role="alert">{outputError}</p>
+                            ) : outputText ? (
                                 <p className="whitespace-pre-wrap">{outputText}</p>
                             ) : (
                                 <div className="h-full flex flex-col items-center justify-center text-muted-foreground/40">
@@ -432,7 +472,7 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                                 </div>
                             )}
                         </div>
-                        {outputText && (
+                        {outputText && !isProcessing && (
                             <div className="mt-4 flex gap-2">
                                 <CopyOutput
                                     text={outputText}

@@ -77,6 +77,12 @@ await chatService.streamChat({ messages, model, onDelta });
 await knowledgeService.streamArticle({ query, onContent });
 ```
 
+In the main chat, streamed deltas supply the reply text. The final FastAPI `done` event supplies the model name. Its repeated response is not appended, and its estimated token count does not replace provider usage. A blank reply offers Regenerate. Subsequent requests skip blank entries from older saved chats as well.
+
+The main chat sends up to 100 recent messages after excluding local tools, failed replies and blank entries. If the cutoff falls inside a turn, the request starts at the next user message. Earlier turns stay in the saved conversation.
+
+Regenerate previews the replacement while preserving the saved conversation. A successful reply replaces the selected turn and its follow-ups. If the request fails or returns blank text, the original turns remain available for retry.
+
 ### 4. **Constants for Configuration**
 ```javascript
 import { AI_MODELS, FEATURES, STORAGE_KEYS } from '@/constants';
@@ -107,6 +113,10 @@ const { isMobile, isTablet } = useResponsive();
 | `constants/index.js` | App-wide constants and configuration |
 | `services/index.js` | API service wrappers |
 | `context/ThemeContext.jsx` | Theme (dark/light mode) context |
+
+### Restoring saved chats
+
+`lib/conversations.js` keeps the first occurrence of each numeric ID. A chat without an ID keeps its previous position-based ID when available. Other collisions receive distinct IDs in storage order. Loading and saving use the same rules so an edit or deletion affects only the selected conversation.
 
 ## 🎨 Design System
 
