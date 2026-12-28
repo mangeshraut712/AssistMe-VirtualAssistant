@@ -719,6 +719,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                                                 {
                                                     role: 'assistant',
                                                     content: finalText,
+                                                    mode: 'Premium (Gemini Live)',
                                                 },
                                             ]);
                                         }
@@ -831,7 +832,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     if (data.response) {
                         const cleanText = cleanResponseText(data.response);
                         if (cleanText) {
-                            setConversation(p => [...p, { role: 'assistant', content: cleanText }]);
+                            setConversation(p => [...p, { role: 'assistant', content: cleanText, mode: 'Standard' }]);
                             setStatus('speaking');
                             await speak(cleanText);
                         } else {
@@ -879,7 +880,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
                     if (fallbackData.response) {
                         const cleanText = cleanResponseText(fallbackData.response);
                         if (cleanText) {
-                            setConversation(p => [...p, { role: 'assistant', content: cleanText }]);
+                            setConversation(p => [...p, { role: 'assistant', content: cleanText, mode: 'Standard' }]);
                             setStatus('speaking');
                             await speak(cleanText);
                             return;
@@ -953,7 +954,7 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             const turn = { controller: null, playing: false };
             activeTurnRef.current = turn;
             setStatus('processing');
-            setConversation(p => [...p, { role: 'user', content: text }]);
+            setConversation(p => [...p, { role: 'user', content: text, mode: isPremium ? 'Premium (Gemini Live)' : 'Standard' }]);
             setTranscript('');
 
             try {
@@ -1024,6 +1025,9 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     const exportConversation = (format = 'text') => {
         if (conversation.length === 0) return;
 
+        const replies = conversation.filter(msg => msg.role === 'assistant');
+        const modes = new Set((replies.length ? replies : conversation).map(msg => msg.mode));
+        const mode = modes.size > 1 ? 'Mixed' : [...modes][0];
         let content;
         const timestamp = new Date().toLocaleString();
 
@@ -1031,16 +1035,17 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
             content = JSON.stringify(
                 {
                     exported: timestamp,
-                    mode: isPremium ? 'Premium (Gemini Live)' : 'Standard',
+                    mode,
                     messages: conversation,
                 },
                 null,
                 2
             );
         } else {
-            content = `Voice Conversation Export\nMode: ${isPremium ? 'Premium (Gemini Live)' : 'Standard'}\nDate: ${timestamp}\n\n`;
+            content = `Voice Conversation Export\nMode: ${mode}\nDate: ${timestamp}\n\n`;
             conversation.forEach(msg => {
-                content += `${msg.role === 'user' ? 'You' : 'Gemini'}: ${msg.content}\n\n`;
+                const speaker = msg.mode === 'Standard' ? 'Assistant' : 'Gemini';
+                content += `${msg.role === 'user' ? 'You' : speaker}: ${msg.content}\n\n`;
             });
         }
 

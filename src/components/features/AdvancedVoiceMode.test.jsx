@@ -226,6 +226,31 @@ describe('AdvancedVoiceMode', () => {
             expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
         });
 
+        it('exports a Standard reply with its original mode after upgrading', async () => {
+            const recognition = installSpeechRecognition();
+            vi.stubGlobal('fetch', vi.fn(async () => ({
+                ok: true, json: async () => ({ response: 'standard answer' }),
+            })));
+            const createObjectURL = vi.fn(() => 'blob:voice');
+            vi.stubGlobal('URL', class extends URL {
+                static createObjectURL = createObjectURL;
+                static revokeObjectURL = vi.fn();
+            });
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+            render(<AdvancedVoiceMode isOpen onClose={vi.fn()} />);
+            fireEvent.click(screen.getByText('Switch to Standard'));
+            clickOrb();
+            act(() => recognition.emitFinal('test question'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+            expect(screen.getByText('standard answer')).toBeTruthy();
+            fireEvent.click(screen.getByText('Upgrade to Premium'));
+            fireEvent.click(screen.getByTitle('Download conversation'));
+            const text = await createObjectURL.mock.calls[0][0].text();
+            expect(text).toContain('Mode: Standard');
+            expect(text).toContain('Assistant: standard answer');
+            expect(text).not.toContain('Gemini');
+        });
+
         it.each([
             ['clear', false], ['clear', true], ['mute', false], ['mute', true],
             ['unmute', false], ['unchanged', false],

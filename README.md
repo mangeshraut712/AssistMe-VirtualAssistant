@@ -56,6 +56,7 @@ A revolutionary "Search & Synthesis" engine that generates comprehensive, wiki-s
 - **Article status:** Standard mode generates text without web search. Deep Research lists returned sources when available. Interrupted or empty replies show an incomplete notice. Copy and Share become available only after a nonempty article finishes.
 
 ### 🎙️ **Advanced Voice Mode**
+Downloaded transcripts identify the mode that produced each reply. Switching modes keeps earlier replies attributed to their original source.
 Real-time, natural conversation with aggressively optimized latency.
 - **Live Integration:** Zero-latency turn-taking.
 - **"Thinking" Filter:** Scrubbing of internal chain-of-thought for pure speech output.
