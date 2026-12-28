@@ -9,7 +9,7 @@
  * - Elegant metadata display
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     RefreshCw,
@@ -104,6 +104,9 @@ const MetadataPill = ({ icon: Icon, value, title }) => (
     </motion.span>
 );
 
+// Browser speech has one queue shared by all message bubbles.
+let stopActiveReadback = null;
+
 const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false }) => {
     const isUser = message.role === 'user';
     const [copied, setCopied] = useState(false);
@@ -116,18 +119,48 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
         setTimeout(() => setCopied(false), 2000);
     };
 
+    const stopReadback = useRef(null);
+    const previousContent = useRef(message.content);
+    // More tokens can arrive while the user listens to the selected snapshot.
+    const showActions = !isUser && Boolean(message.content) && !isLoading;
+    useEffect(() => {
+        return () => stopReadback.current?.();
+    }, [message.id, showActions]);
+
+    useEffect(() => {
+        // Replies without IDs share an index. Only appending tokens keeps
+        // the same reply when a stream updates that slot.
+        if (typeof message.content !== 'string' || !message.content.startsWith(previousContent.current)) {
+            stopReadback.current?.();
+        }
+        previousContent.current = message.content;
+    }, [message.content]);
+
     const handleSpeak = () => {
-        if (!window.speechSynthesis || typeof message.content !== 'string') return;
-        if (isSpeaking) {
-            window.speechSynthesis.cancel();
-            setIsSpeaking(false);
+        const speech = window.speechSynthesis;
+        if (!speech || typeof message.content !== 'string') return;
+        if (stopReadback.current) {
+            stopReadback.current();
             return;
         }
+        stopActiveReadback?.();
         const utterance = new SpeechSynthesisUtterance(message.content);
-        utterance.onend = () => setIsSpeaking(false);
-        utterance.onerror = () => setIsSpeaking(false);
-        window.speechSynthesis.speak(utterance);
+        const finish = () => {
+            if (stopReadback.current !== stop) return;
+            stopReadback.current = null;
+            stopActiveReadback = null;
+            setIsSpeaking(false);
+        };
+        const stop = () => {
+            finish();
+            speech.cancel();
+        };
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        stopReadback.current = stop;
+        stopActiveReadback = stop;
         setIsSpeaking(true);
+        speech.speak(utterance);
     };
 
     // User message
@@ -213,7 +246,7 @@ const MessageBubble = ({ message, renderContent, onRegenerate, isLoading = false
                 </div>
 
                 {/* Action Bar */}
-                {message.content && !isLoading && (
+                {showActions && (
                     <motion.div
                         className="flex items-center flex-wrap gap-3 pl-11"
                         initial={{ opacity: 0, y: 10 }}

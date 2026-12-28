@@ -1,5 +1,5 @@
 import { ReadableStream } from 'node:stream/web';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../App';
@@ -232,4 +232,102 @@ it('keeps a new chat draft through a background reply and sends it only on a fre
     click('Open First topic');
     expect(screen.getByRole('log').textContent).toContain('Late first answer');
     expect(screen.getByRole('log').textContent).not.toContain('Second topic');
+});
+
+it.each(['Send', 'Enter', 'Regenerate', 'Local', 'Stop then local'])(
+    'ends dictation on %s and ignores late results',
+    async action => {
+        const sessions = [];
+        vi.stubGlobal(
+            'SpeechRecognition',
+            class {
+                constructor() {
+                    sessions.push(this);
+                }
+                start() {
+                    this.onstart();
+                }
+                stop = vi.fn();
+                abort = vi.fn();
+            }
+        );
+        let finish;
+        vi.stubGlobal(
+            'fetch',
+            () =>
+                new Promise(resolve => {
+                    finish = resolve;
+                })
+        );
+        localStorage.setItem(
+            'conversations',
+            JSON.stringify([
+                {
+                    id: 1,
+                    title: 'Notes',
+                    messages: [
+                        { role: 'user', content: 'Question' },
+                        { role: 'assistant', content: 'Answer' },
+                    ],
+                },
+            ])
+        );
+        openApp();
+        const input = screen.getByLabelText('Message');
+        const local = action === 'Local' || action === 'Stop then local';
+        if (local) change('Model', LOCAL_MODEL);
+        change('Message', 'draft');
+        click('Start Dictation');
+        const session = sessions.at(-1);
+        const late = session.onresult;
+        const result = { resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'late' } }] };
+        if (local) {
+            if (action === 'Stop then local') click('Stop Dictation');
+            click('Send message');
+            expect(input.value).toBe('');
+            change('Message', 'new draft');
+            await act(async () => late(result));
+            expect(input.value).toBe('new draft');
+            expect(session.abort).toHaveBeenCalledTimes(1);
+            return;
+        }
+        if (action === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
+        else click(action === 'Send' ? 'Send message' : 'Regenerate');
+        await waitFor(() => expect(input.disabled).toBe(true));
+        expect(session.abort).toHaveBeenCalledTimes(1);
+        late(result);
+        await act(async () => finish(new Response('data: {"content":"Done"}\n\n')));
+        await waitFor(() => expect(input.disabled).toBe(false));
+        expect(input.value).toBe(action === 'Regenerate' ? 'draft' : '');
+        click('Start Dictation');
+        expect(sessions.at(-1)).not.toBe(session);
+        expect(screen.getByRole('button', { name: 'Stop Dictation' })).toBeTruthy();
+    }
+);
+
+it('keeps the unused recognizer across typed local messages', () => {
+    const sessions = [];
+    vi.stubGlobal(
+        'SpeechRecognition',
+        class {
+            constructor() {
+                sessions.push(this);
+            }
+            abort = vi.fn();
+        }
+    );
+    localStorage.setItem(
+        'conversations',
+        JSON.stringify([
+            { id: 1, title: 'Notes', messages: [{ role: 'user', content: 'Question' }] },
+        ])
+    );
+    openApp();
+    change('Model', LOCAL_MODEL);
+    const session = sessions.at(-1);
+    change('Message', 'draft');
+    click('Send message');
+    expect(screen.getByLabelText('Message').value).toBe('');
+    expect(session.abort).not.toHaveBeenCalled();
+    expect(sessions.at(-1)).toBe(session);
 });
