@@ -15,6 +15,7 @@ import {
     SplitSquareHorizontal,
     Type,
 } from 'lucide-react';
+import { languages } from '@/lib/languages';
 import { createApiClient } from '@/lib/apiClient';
 
 const TOOLS = [
@@ -81,19 +82,18 @@ const SUMMARIZE_MODES = [
     },
 ];
 
-const LANGUAGES = [
-    { id: 'es', label: 'Spanish' },
-    { id: 'fr', label: 'French' },
-    { id: 'de', label: 'German' },
-    { id: 'hi', label: 'Hindi' },
-    { id: 'zh', label: 'Chinese' },
-    { id: 'ja', label: 'Japanese' },
-];
-
-const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUrl = '' }) => {
+const GrammarlyQuillbotPanel = ({
+    isOpen,
+    onClose,
+    isEmbedded = false,
+    backendUrl = '',
+    preferredLanguage = 'en',
+}) => {
     const [activeTool, setActiveTool] = useState('paraphrase');
     const [activeMode, setActiveMode] = useState('standard');
-    const [targetLang, setTargetLang] = useState('es');
+    const [targetOverride, setTargetOverride] = useState(null);
+    const targetLang =
+        targetOverride ?? (languages.some(lang => lang.code === preferredLanguage) ? preferredLanguage : 'en');
 
     const [inputText, setInputText] = useStudioDraft('writing');
     const pasteVersion = useRef(0);
@@ -136,7 +136,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
             return `${mode?.prompt || 'Summarize this text.'}\n\nText:\n${inputText}`;
         }
         if (activeTool === 'translate') {
-            const lang = LANGUAGES.find(l => l.id === targetLang)?.label || targetLang;
+            const lang = languages.find(l => l.code === targetLang)?.name || targetLang;
             return `Translate the following text to ${lang}. Return ONLY the translated text.\n\nText:\n${inputText}`;
         }
         return inputText;
@@ -324,18 +324,19 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                             Target:
                         </span>
                         <select
+                            aria-label="Target language"
                             value={targetLang}
                             disabled={isProcessing}
                             onChange={e => {
-                                setTargetLang(e.target.value);
+                                setTargetOverride(e.target.value);
                                 setOutputText('');
                                 setRewriteError('');
                             }}
                             className="bg-muted/50 border border-border text-xs rounded-md px-2 py-1 focus:ring-2 focus:ring-indigo-500 outline-hidden"
                         >
-                            {LANGUAGES.map(lang => (
-                                <option key={lang.id} value={lang.id}>
-                                    {lang.label}
+                            {languages.map(lang => (
+                                <option key={lang.code} value={lang.code}>
+                                    {lang.name}
                                 </option>
                             ))}
                         </select>

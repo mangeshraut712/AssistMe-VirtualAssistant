@@ -82,6 +82,8 @@ Press **Ctrl+K** or **Command+K** to search chats without losing a JSON draft. I
 Open **JSON formatter** from the sidebar to validate, format, or minify JSON without an API key or backend. Input stays in the browser tab and is not saved. Formatting preserves large integers, duplicate keys, and string escapes.
 
 ### 🇮🇳 **Native Multilingual Support**
+Writing Studio starts a new translation with the language selected in Settings. Choosing another target in Translator leaves the chat preference unchanged.
+
 First-class support for Indian languages.
 - **22+ Languages:** Hindi, Marathi, Tamil, Telugu, Gujarati, and more.
 - **Script Handling:** Correct rendering of complex Indic scripts.

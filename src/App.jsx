@@ -622,6 +622,7 @@ function App() {
                                     <UnifiedToolsPanel
                                         isOpen={true}
                                         onClose={() => navigate('/')}
+                                        preferredLanguage={settings.language}
                                         backendUrl={backendUrl}
                                     />
                                 </Suspense>
