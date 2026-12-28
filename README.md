@@ -66,6 +66,7 @@ A complete generative art workstation built right into the chat.
 - **Multi-Model Support:** Flux, DALL-E, Stable Diffusion.
 - **Style Presets:** One-click styles for Anime, Digital Art, Photorealism, and 3D Render.
 - **Smart Prompting:** Automatic prompt enhancement for better results.
+- **Gallery:** Retry a failed preview without resubmitting the prompt. Download reports HTTP errors and non-image responses instead of saving them as PNG files.
 
 ### ⚡ **Speedtest Ultra**
 A professional-grade network diagnostic tool.

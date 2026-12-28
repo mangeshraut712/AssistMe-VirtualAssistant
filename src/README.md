@@ -108,6 +108,10 @@ const { isMobile, isTablet } = useResponsive();
 | `services/index.js` | API service wrappers |
 | `context/ThemeContext.jsx` | Theme (dark/light mode) context |
 
+### Restoring saved chats
+
+`lib/conversations.js` keeps the first occurrence of each numeric ID. A chat without an ID keeps its previous position-based ID when available. Other collisions receive distinct IDs in storage order. Loading and saving use the same rules so an edit or deletion affects only the selected conversation.
+
 ## 🎨 Design System
 
 The design system is defined in `index.css` with CSS custom properties:

@@ -24,3 +24,26 @@ describe('local text tools', () => {
         expect(runLocalTool('Checklist:')).toContain('Add your text');
     });
 });
+
+describe('local summary sentence boundaries', () => {
+    it.each([
+        ['朝です。昼です。夜です。明日です。', '朝です。', '昼です。'],
+        ['朝です。 昼です。 夜です。 明日です。', '朝です。', '昼です。'],
+        ['आज गर्मी है। आज छुट्टी है। चलो खेलें। पानी पिएँ।', 'आज गर्मी है।', 'आज छुट्टी है।'],
+        ['पहला।दूसरा॥तीसरा।चौथा।', 'पहला।', 'दूसरा॥'],
+        ['朝。"昼。"夜。', '朝。', '"昼。"'],
+        ['"朝。""昼。"夜。', '"朝。"', '"昼。"'],
+        ["朝。'昼。'夜。", "朝。", "'昼。'"],
+        ['「朝。」"昼。"夜。', '「朝。」', '"昼。"'],
+        ['「『本当？！』」次。最後。', '「『本当？！』」', '次。'],
+        ['「本当？！」次。最後。', '「本当？！」', '次。'],
+        [`朝。"'昼。'"夜。`, '朝。', `"'昼。'"`],
+        [`朝。'"昼。"'夜。`, '朝。', `'"昼。"'`],
+        ['One\n   \nTwo\n    \nThree', 'One', 'Two'],
+        ['Version 1.2.3 works. another test. final.', 'Version 1.2.3 works.', 'another test.'],
+    ])('selects complete sentences from %s', (source, first, second) => {
+        expect(runLocalTool('Summarize: ' + source)).toBe(
+            `Key sentences\n\n• ${first}\n• ${second}`
+        );
+    });
+});

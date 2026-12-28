@@ -144,6 +144,7 @@ export function createApiClient({ baseUrl = '' } = {}) {
 
         let buffer = '';
         let currentEvent = null;
+        let trailingCR = false;
 
         const handleData = (eventName, data) => {
             if (!data || typeof data !== 'object') return;
@@ -220,8 +221,12 @@ export function createApiClient({ baseUrl = '' } = {}) {
             const { done, value } = await reader.read();
             if (done) break;
 
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
+            const chunk = decoder.decode(value, { stream: true });
+            if (!chunk) continue;
+            // A split CRLF is one terminator. A second blank line would reset the event name.
+            buffer += trailingCR && chunk.startsWith('\n') ? chunk.slice(1) : chunk;
+            trailingCR = chunk.endsWith('\r');
+            const lines = buffer.split(/\r\n|\r|\n/);
             buffer = lines.pop() || '';
 
             for (const rawLine of lines) {
@@ -230,11 +235,7 @@ export function createApiClient({ baseUrl = '' } = {}) {
         }
 
         buffer += decoder.decode();
-        if (buffer) {
-            for (const rawLine of buffer.split('\n')) {
-                processLine(rawLine);
-            }
-        }
+        if (buffer) processLine(buffer);
     };
 
     return {

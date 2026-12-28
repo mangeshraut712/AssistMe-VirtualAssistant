@@ -34,7 +34,35 @@ function words(text) {
 
 // Rank sentences by repeated terms, then restore the selected sentences to source order.
 function highlights(text) {
-    const sentences = text.split(/(?<=[.!?。！？])\s+|\n+/u).filter(Boolean);
+    // A straight quote after a stop closes only a matching open quote.
+    // Keep opening marks with the next sentence, even without spaces.
+    const openQuotes = new Set();
+    const marked = text.replace(/[。！？।॥]+[\p{Pe}\p{Pf}"']*|["']/gu, (token, index) => {
+        if (token === '"' || token === "'") {
+            if (token === "'" && /[\p{L}\p{N}]/u.test(text[index - 1] ?? '') &&
+                /[\p{L}\p{N}]/u.test(text[index + 1] ?? '')) return token;
+            if (!openQuotes.delete(token)) openQuotes.add(token);
+            return token;
+        }
+        const end = token.search(/["']/u);
+        if (end < 0) return token + '\n';
+        for (let i = end; i < token.length; i++) {
+            const mark = token[i];
+            if (mark !== '"' && mark !== "'") continue;
+            if (!openQuotes.delete(mark)) {
+                // The match may also contain a nested opener for the next sentence.
+                for (const opener of token.slice(i)) {
+                    if (opener === '"' || opener === "'") openQuotes.add(opener);
+                }
+                return token.slice(0, i) + '\n' + token.slice(i);
+            }
+        }
+        return token + '\n';
+    });
+    const sentences = marked
+        .split(/(?<=[.!?])\s+|\n+/u)
+        .map(line => line.trim())
+        .filter(Boolean);
     const vocabulary = sentences.map(line => new Set(words(line).filter(word => word.length > 3)));
     const counts = new Map();
     for (const terms of vocabulary) {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { copyToClipboard } from '@/lib/utils';
 import CopyOutput from './CopyOutput';
@@ -51,7 +51,12 @@ describe('CopyOutput', () => {
             const button = screen.getByRole('button', { name: 'Copy' });
             fireEvent.click(button);
             await screen.findByText('Copied');
-            const [reset] = timer.mock.calls.find(([, delay]) => delay === 1500);
+            // The label can render before the effect schedules its reset.
+            const reset = await waitFor(() => {
+                const scheduled = timer.mock.calls.find(([, delay]) => delay === 1500);
+                expect(scheduled?.[0]).toBeTypeOf('function');
+                return scheduled[0];
+            });
             view.rerender(<CopyOutput text="second" />);
             fireEvent.click(button);
             await screen.findByText('Copy failed. Select the text to copy it manually.');

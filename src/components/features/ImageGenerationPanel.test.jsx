@@ -67,3 +67,72 @@ describe('ImageGenerationPanel prompt box', () => {
         await waitFor(() => expect(input.value).toBe(''));
     });
 });
+
+describe('Imagine gallery', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    async function gallery(details = {}) {
+        mockFetch(() => ({
+            json: async () => ({ success: true, data: [{ url: '/preview.png', ...details }] }),
+        }));
+        render(<ImageGenerationPanel isOpen onClose={vi.fn()} />);
+        submit('snowy hills');
+        return screen.findByRole('img');
+    }
+
+    it('retains the submitted prompt for URL-only results', async () => {
+        expect((await gallery()).alt).toBe('snowy hills');
+    });
+
+    it('requests a fresh preview on each retry, preserving the provider prompt', async () => {
+        let image = await gallery({ prompt: 'mountain range' });
+        for (let attempt = 0; attempt < 2; attempt++) {
+            fireEvent.error(image);
+            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+            const next = screen.getByRole('img', { name: 'mountain range' });
+            expect(next).not.toBe(image);
+            expect(next.getAttribute('src')).toBe('/preview.png');
+            image = next;
+        }
+        fireEvent.load(image);
+        expect(screen.queryByText('Failed to load')).toBeNull();
+    });
+
+    it('reports an interrupted download without opening a new tab', async () => {
+        await gallery();
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        fetch.mockRejectedValueOnce(new TypeError('Offline'));
+        fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/could not download/i);
+        expect(open).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [429, 'image/png', false],
+        [200, 'text/html', false],
+        [204, 'image/png', false],
+        [200, 'image/png', true],
+    ])('handles HTTP %i with %s during download', async (status, type, valid) => {
+        await gallery();
+        const create = vi.fn(() => 'blob:preview');
+        const revoke = vi.fn();
+        vi.stubGlobal('URL', class extends URL {
+            static createObjectURL = create;
+            static revokeObjectURL = revoke;
+        });
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        fetch.mockResolvedValueOnce(new Response(status === 204 ? null : 'fixture', { status, headers: { 'Content-Type': type } }));
+        fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+        if (valid) {
+            await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:preview'));
+            expect(click).toHaveBeenCalledTimes(1);
+        } else {
+            await screen.findByText(/could not download/i);
+            expect(create).not.toHaveBeenCalled();
+            expect(click).not.toHaveBeenCalled();
+        }
+    });
+});
