@@ -1,5 +1,8 @@
+import { useStudioDraft } from '@/hooks/useStudioDraft';
+import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useIsPresent } from 'framer-motion';
 import {
     X,
     Wand2,
@@ -92,11 +95,21 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
     const [activeMode, setActiveMode] = useState('standard');
     const [targetLang, setTargetLang] = useState('es');
 
-    const [inputText, setInputText] = useState('');
+    const [inputText, setInputText] = useStudioDraft('writing');
     const pasteVersion = useRef(0);
+    const isPresent = useIsPresent();
+    const pasteTarget = useRef(false);
+    useLayoutEffect(() => {
+        // An interrupted exit can restore this same draft before the read finishes.
+        pasteTarget.current = isPresent;
+        return () => {
+            pasteTarget.current = false;
+        };
+    }, [isPresent]);
     const [rewriteError, setRewriteError] = useState('');
     const [outputText, setOutputText] = useState('');
-    const [isProcessing, setIsProcessing] = useState(false);
+    const request = useDraftRequest();
+    const { isProcessing } = request;
     const [viewMode, setViewMode] = useState('split'); // split, focus
     const [prevTool, setPrevTool] = useState(activeTool);
 
@@ -131,7 +144,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
 
     const runEnhance = async () => {
         if (!inputText.trim()) return;
-        setIsProcessing(true);
+        const signal = request.start();
         setOutputText('');
         setRewriteError('');
 
@@ -141,6 +154,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
             const api = createApiClient({ baseUrl: backendUrl });
 
             await api.streamChat({
+                signal,
                 model: 'x-ai/grok-4.1-fast:free',
                 messages: [
                     {
@@ -151,10 +165,12 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                     { role: 'user', content: getPrompt() },
                 ],
                 onDelta: delta => {
+                    if (signal.aborted) return;
                     accumulatedContent += delta;
                     setOutputText(accumulatedContent);
                 },
                 onDone: data => {
+                    if (signal.aborted) return;
                     if (!accumulatedContent.trim() && typeof data?.response === 'string') {
                         accumulatedContent = data.response;
                         setOutputText(accumulatedContent);
@@ -165,27 +181,35 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                     throw new Error(msg);
                 },
             });
+            if (signal.aborted) return;
             if (!accumulatedContent.trim()) {
                 throw new Error('No text was returned. Please try again.');
             }
         } catch (err) {
+            if (signal.aborted) return;
             setOutputText('');
             setRewriteError(`Error: ${err?.message || String(err)}`);
         } finally {
-            setIsProcessing(false);
+            request.finish(signal);
         }
     };
 
     const editDraft = text => {
         pasteVersion.current += 1;
+        request.cancel();
+        setOutputText('');
+        setRewriteError('');
         setInputText(text);
     };
 
     const handlePaste = async () => {
+        if (!isPresent) return;
         const version = ++pasteVersion.current;
         try {
             const text = await navigator.clipboard.readText();
-            if (version === pasteVersion.current && text.trim()) setInputText(text);
+            if (pasteTarget.current && version === pasteVersion.current && text.trim()) {
+                editDraft(text);
+            }
         } catch (err) {
             console.error('Failed to read clipboard', err);
         }
@@ -343,6 +367,7 @@ const GrammarlyQuillbotPanel = ({ isOpen, onClose, isEmbedded = false, backendUr
                         )}
                         {inputText && (
                             <button
+                                aria-label="Clear draft"
                                 onClick={() => editDraft('')}
                                 className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors opacity-0 group-hover:opacity-100"
                             >

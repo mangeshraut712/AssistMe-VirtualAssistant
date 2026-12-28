@@ -1,3 +1,5 @@
+import { useStudioDraft } from '@/hooks/useStudioDraft';
+import { useDraftRequest } from '@/hooks/useDraftRequest';
 import CopyOutput from './CopyOutput';
 import { useState } from 'react';
 import {
@@ -264,10 +266,11 @@ const OverviewSection = ({ onTryDemo }) => {
 const ToolSection = ({ tool, backendUrl = '' }) => {
     const [sourceLanguage, setSourceLanguage] = useState('en');
     const [targetLanguage, setTargetLanguage] = useState('hi');
-    const [inputText, setInputText] = useState('');
+    const [inputText, setInputText] = useStudioDraft(tool);
     const [outputError, setOutputError] = useState('');
     const [outputText, setOutputText] = useState('');
-    const [isProcessing, setIsProcessing] = useState(false);
+    const request = useDraftRequest();
+    const { isProcessing } = request;
 
     const indianLanguages = [
         { code: 'en', name: 'English' },
@@ -303,9 +306,16 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
         return '';
     };
 
+    const editDraft = text => {
+        request.cancel();
+        setInputText(text);
+        setOutputText('');
+        setOutputError('');
+    };
+
     const handleAction = async () => {
         if (!inputText.trim()) return;
-        setIsProcessing(true);
+        const signal = request.start();
         setOutputError('');
         setOutputText('');
 
@@ -315,16 +325,19 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
             const api = createApiClient({ baseUrl: backendUrl });
 
             await api.streamChat({
+                signal,
                 model: 'x-ai/grok-4.1-fast:free',
                 messages: [
                     { role: 'system', content: getSystemPrompt() },
                     { role: 'user', content: inputText },
                 ],
                 onDelta: delta => {
+                    if (signal.aborted) return;
                     accumulatedContent += delta;
                     setOutputText(accumulatedContent);
                 },
                 onDone: data => {
+                    if (signal.aborted) return;
                     if (!accumulatedContent.trim() && typeof data?.response === 'string') {
                         accumulatedContent = data.response;
                         setOutputText(accumulatedContent);
@@ -335,14 +348,16 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                     throw new Error(msg);
                 },
             });
+            if (signal.aborted) return;
             if (!accumulatedContent.trim()) {
                 throw new Error('No text was returned. Please try again.');
             }
         } catch (error) {
+            if (signal.aborted) return;
             setOutputText('');
             setOutputError('Error: ' + error.message);
         } finally {
-            setIsProcessing(false);
+            request.finish(signal);
         }
     };
 
@@ -420,7 +435,7 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                         <div className="relative group">
                             <textarea
                                 value={inputText}
-                                onChange={e => setInputText(e.target.value)}
+                                onChange={e => editDraft(e.target.value)}
                                 placeholder={
                                     tool === 'dictionary'
                                         ? 'Enter a word to define...'
@@ -430,7 +445,8 @@ const ToolSection = ({ tool, backendUrl = '' }) => {
                             />
                             {inputText && (
                                 <button
-                                    onClick={() => setInputText('')}
+                                    aria-label="Clear draft"
+                                    onClick={() => editDraft('')}
                                     className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors"
                                 >
                                     <X className="h-4 w-4" />
