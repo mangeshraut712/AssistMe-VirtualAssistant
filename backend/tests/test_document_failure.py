@@ -1,6 +1,7 @@
 """Document analysis must never summarize an extraction diagnostic."""
 
 from importlib import import_module
+from io import BytesIO
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -10,8 +11,9 @@ from fastapi.testclient import TestClient
 from app.routes import multimodal
 
 
-@pytest.fixture
-def analysis(tmp_path, monkeypatch):
+@pytest.fixture(name="analysis")
+def analysis_client(tmp_path, monkeypatch):
+    """Provide a local upload client and a mock that records provider access."""
     service = import_module("app.services.file_service")
     monkeypatch.setattr(service, "UPLOAD_DIR", tmp_path)
     provider = AsyncMock()
@@ -29,6 +31,7 @@ def analysis(tmp_path, monkeypatch):
     ("notes.pdf", "application/pdf"),
 ])
 def test_failure_skips_provider(analysis, name, mime):
+    """Reject unreadable documents before requesting a summary."""
     client, factory = analysis
     response = client.post("/api/documents/extract", files={"file": (name, b"No text", mime)})
     factory.assert_not_called()
@@ -37,6 +40,7 @@ def test_failure_skips_provider(analysis, name, mime):
 
 
 def test_literal_diagnostic_is_valid_document_text(analysis):
+    """Treat a diagnostic phrase in a text file as ordinary user content."""
     client, factory = analysis
     text = "Error extracting PDF."
     response = client.post(
@@ -48,6 +52,7 @@ def test_literal_diagnostic_is_valid_document_text(analysis):
 
 
 def test_no_readable_text_never_requests_summary(analysis):
+    """Return the empty result without calling the provider for whitespace."""
     client, factory = analysis
     response = client.post(
         "/api/documents/extract", files={"file": ("blank.txt", b" \n\t", "text/plain")}
@@ -60,8 +65,7 @@ def test_no_readable_text_never_requests_summary(analysis):
 
 @pytest.mark.parametrize("pages", [1, 3])
 def test_blank_pdf_skips_provider(analysis, pages):
-    from io import BytesIO
-
+    """Keep blank pages out of the summary even in a multi-page PDF."""
     writer = pytest.importorskip("pypdf").PdfWriter()
     for _ in range(pages):
         writer.add_blank_page(width=612, height=792)

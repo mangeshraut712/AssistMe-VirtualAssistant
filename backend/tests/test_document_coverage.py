@@ -12,6 +12,7 @@ from app.routes import multimodal
 
 @pytest.mark.parametrize("size", [29999, 30000, 30001])
 def test_document_coverage(monkeypatch, tmp_path, size):
+    """Compare reported coverage with the Unicode text actually sent to the mock."""
     text = "📄" * (size - 1) + "Z"
     service = import_module("app.services.file_service")
     monkeypatch.setattr(service, "UPLOAD_DIR", tmp_path)
