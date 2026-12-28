@@ -82,6 +82,7 @@ export default function ChatArea({
     showWelcome,
     onQuickAction,
     onRegenerate,
+    regenerationFailed,
     inputProps,
 }) {
     const scrollContainer = useRef(null);
@@ -136,6 +137,12 @@ export default function ChatArea({
 
     return (
         <main className="flex flex-col h-full">
+            {regenerationFailed && onRegenerate && (
+                <p role="alert" className="px-4 py-2 text-center">
+                    Could not replace the reply. Your conversation is unchanged. Select Regenerate
+                    to try again.
+                </p>
+            )}
             <div className="flex-1 min-h-0 relative">
                 <div
                     ref={scrollContainer}
@@ -167,7 +174,7 @@ export default function ChatArea({
                     </div>
                 </div>
                 <span role="status" className="sr-only">
-                    {latest !== initialReply && replyStatus(isLoading, latest)}
+                    {!regenerationFailed && latest !== initialReply && replyStatus(isLoading, latest)}
                 </span>
                 {showScrollButton && (
                     <button

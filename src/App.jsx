@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { createInitialChatState, saveHistory, trimForRegenerate } from './lib/conversations';
 import { createApiClient } from './lib/apiClient';
+import { requestMessages } from './lib/requestMessages';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Routes, Route, useNavigate, useLocation, matchPath } from 'react-router-dom';
@@ -194,7 +195,9 @@ function App() {
 
     // Derived state for current messages
     const currentConversation = conversations.find(c => c.id === currentChatId) || conversations[0];
-    const messages = currentConversation?.messages || [];
+    const [preview, setPreview] = useState(null);
+    const [failedRegeneration, setFailedRegeneration] = useState(null);
+    const messages = (currentChatLoading && preview) || currentConversation?.messages || [];
 
     const [pendingUploads, setPendingUploads] = useState([]);
     const [settings, setSettings] = useState({
@@ -364,7 +367,8 @@ function App() {
     };
 
     // Send Message (Streaming Implementation)
-    const streamAssistantReply = async history => {
+    const streamAssistantReply = async (history, regenerating = false) => {
+        setFailedRegeneration(null);
         if (localMode) {
             updateCurrentChatMessages([
                 ...history,
@@ -378,7 +382,9 @@ function App() {
         }
         const assistantMsg = { role: 'assistant', content: '' };
         const messagesWithPlaceholder = [...history, assistantMsg];
-        updateCurrentChatMessages(messagesWithPlaceholder);
+        // Keep the saved conversation intact until a replacement stream succeeds.
+        const display = regenerating ? setPreview : updateCurrentChatMessages;
+        display(messagesWithPlaceholder);
         setLoadingChatId(currentChatId);
 
         const startTime = Date.now();
@@ -386,8 +392,8 @@ function App() {
         let firstTokenTime = null;
         let metadata = null;
 
-        const paint = () => {
-            updateCurrentChatMessages([
+        const paint = (render = display) => {
+            render([
                 ...history,
                 {
                     ...assistantMsg,
@@ -406,10 +412,7 @@ function App() {
         try {
             const api = createApiClient({ baseUrl: backendUrl });
             await api.streamChat({
-                // Never include local tool inputs or outputs in a later model request.
-                messages: history
-                    .filter(msg => !msg.metadata?.local && !msg.metadata?.failed)
-                    .map(msg => ({ role: msg.role, content: msg.content })),
+                messages: requestMessages(history),
                 model: selectedModel,
                 preferred_language: settings.language,
                 onDelta: content => {
@@ -421,14 +424,24 @@ function App() {
                     metadata = meta;
                     paint();
                 },
+                onDone: ({ model }) => {
+                    if (typeof model !== 'string' || !model.trim()) return;
+                    metadata = { ...metadata, model: model.trim() };
+                    paint();
+                },
                 onError: err => {
                     const message = typeof err === 'string' ? err : err?.message || 'Stream error';
                     throw new Error(message);
                 },
             });
-            if (!assistantContent) throw new Error('Empty reply');
+            if (!assistantContent.trim()) throw new Error('Empty reply');
+            if (regenerating) paint(updateCurrentChatMessages);
         } catch (error) {
             console.error('Chat error:', error);
+            if (regenerating) {
+                setFailedRegeneration(currentChatId);
+                return;
+            }
             updateCurrentChatMessages([
                 ...history,
                 {
@@ -439,6 +452,7 @@ function App() {
                 },
             ]);
         } finally {
+            setPreview(null);
             setLoadingChatId(null);
         }
     };
@@ -461,8 +475,7 @@ function App() {
         if (isLoading || needsBackend || localMode) return;
         const history = trimForRegenerate(messages, index);
         if (!history) return;
-        updateCurrentChatMessages(history);
-        await streamAssistantReply(history);
+        await streamAssistantReply(history, true);
     };
 
     // Render Markdown Content
@@ -529,6 +542,7 @@ function App() {
                             element={
                                 <ChatArea
                                     key={currentChatId}
+                                    regenerationFailed={failedRegeneration === currentChatId}
                                     messages={messages}
                                     isLoading={currentChatLoading}
                                     renderContent={renderContent}
