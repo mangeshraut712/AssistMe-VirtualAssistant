@@ -9,6 +9,7 @@ const FileUploadPanel = ({
     onClose,
     onFileProcess,
     initialFiles = [],
+    onInitialFilesConsumed,
     backendUrl = '',
 }) => {
     const [files, setFiles] = useState([]);
@@ -21,7 +22,9 @@ const FileUploadPanel = ({
         if (seededUploads.current || initialFiles.length === 0) return;
         seededUploads.current = true;
         setFiles(initialFiles);
-    }, [initialFiles]);
+        // The panel now owns the batch. History navigation must not seed it again.
+        onInitialFilesConsumed?.();
+    }, [initialFiles, onInitialFilesConsumed]);
 
     const handleFileSelect = event => {
         const selectedFiles = Array.from(event.currentTarget.files);

@@ -206,7 +206,8 @@ function App() {
 
     const localMode = selectedModel === LOCAL_MODEL;
     const backendUrl = sanitizeBackendUrl(settings.backendUrl);
-    const needsBackend = !localMode && !backendUrl && (onPages || Boolean(settings.backendUrl));
+    const backendUnavailable = !backendUrl && (onPages || Boolean(settings.backendUrl));
+    const needsBackend = !localMode && backendUnavailable;
     const [systemDark, setSystemDark] = useState(
         () => window.matchMedia('(prefers-color-scheme: dark)').matches
     );
@@ -555,6 +556,8 @@ function App() {
                             element={
                                 <Suspense fallback={<LoadingOverlay />}>
                                     <ImageGenerationPanel
+                                        backendUrl={backendUrl}
+                                        backendUnavailable={backendUnavailable}
                                         isOpen={true}
                                         onClose={() => navigate('/')}
                                     />
@@ -606,6 +609,7 @@ function App() {
                                         onClose={() => navigate('/')}
                                         backendUrl={backendUrl}
                                         initialFiles={pendingUploads}
+                                        onInitialFilesConsumed={() => setPendingUploads([])}
                                         onFileProcess={results =>
                                             console.log('Files processed:', results)
                                         }

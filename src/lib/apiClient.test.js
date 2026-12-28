@@ -12,7 +12,8 @@ function streamingResponse(chunks) {
                 return {
                     async read() {
                         if (index >= chunks.length) return { done: true };
-                        return { done: false, value: encoder.encode(chunks[index++]) };
+                        const chunk = chunks[index++];
+                        return { done: false, value: typeof chunk === 'string' ? encoder.encode(chunk) : chunk };
                     },
                 };
             },
@@ -32,6 +33,44 @@ describe('createApiClient streamChat', () => {
             messages: [],
         });
         expect(fetch.mock.calls[0][0]).toBe('https://api.example.test/base/api/chat/stream');
+    });
+
+    it.each(['\r', '\r\n', '\n'])('keeps named events across every %j chunk split', async eol => {
+        const stream = [
+            'event: delta',
+            'data: {"content":"Hello"}',
+            '',
+            'event: done',
+            'data: {"model":"example"}',
+            '',
+            'data: {"metadata":{"tokens":1}}',
+        ].join(eol);
+        for (let split = 0; split <= stream.length; split++) {
+            const chunks = [stream.slice(0, split), '', stream.slice(split)];
+            vi.stubGlobal('fetch', async () => streamingResponse(chunks));
+            const events = [];
+            await createApiClient().streamChat({
+                messages: [],
+                onDelta: text => events.push(text),
+                onDone: data => events.push(data.model),
+                onMetadata: data => events.push(data.tokens),
+            });
+            expect(events, `split at ${split}`).toEqual(['Hello', 'example', 1]);
+        }
+    });
+
+    it('decodes mixed line endings and UTF-8 one byte at a time', async () => {
+        const stream = 'event: delta\rdata: {"content":"朝"}\r\nevent: done\r\ndata: {"model":"例"}\n';
+        const bytes = new TextEncoder().encode(stream);
+        const chunks = Array.from(bytes, byte => Uint8Array.of(byte));
+        vi.stubGlobal('fetch', async () => streamingResponse(chunks));
+        const events = [];
+        await createApiClient().streamChat({
+            messages: [],
+            onDelta: text => events.push(text),
+            onDone: data => events.push(data.model),
+        });
+        expect(events).toEqual(['朝', '例']);
     });
 
     it('flushes a terminal done event without a trailing newline', async () => {
