@@ -84,13 +84,13 @@ const GrammarlyQuillbotPanel = ({
     onClose,
     isEmbedded = false,
     backendUrl = '',
-    preferredLanguage = 'es',
+    preferredLanguage = 'en',
 }) => {
     const [activeTool, setActiveTool] = useState('paraphrase');
     const [activeMode, setActiveMode] = useState('standard');
-    const [targetLang, setTargetLang] = useState(() =>
-        languages.some(lang => lang.code === preferredLanguage) ? preferredLanguage : 'es'
-    );
+    const [targetOverride, setTargetOverride] = useState(null);
+    const targetLang =
+        targetOverride ?? (languages.some(lang => lang.code === preferredLanguage) ? preferredLanguage : 'en');
 
     const [inputText, setInputText] = useState('');
     const pasteVersion = useRef(0);
@@ -304,7 +304,7 @@ const GrammarlyQuillbotPanel = ({
                             value={targetLang}
                             disabled={isProcessing}
                             onChange={e => {
-                                setTargetLang(e.target.value);
+                                setTargetOverride(e.target.value);
                                 setOutputText('');
                                 setRewriteError('');
                             }}

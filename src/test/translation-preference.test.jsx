@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import GrammarlyQuillbotPanel from '../components/features/GrammarlyQuillbotPanel';
 import App from '../App';
 
 afterEach(() => {
@@ -57,4 +58,21 @@ it.each([
     );
     fireEvent.click(screen.getByText('Settings fixture'));
     expect((await screen.findByRole('combobox')).value).toBe(code);
+});
+
+it('uses the app default for missing or unsupported preferences', () => {
+    const panel = language => (
+        <GrammarlyQuillbotPanel isOpen onClose={() => {}} preferredLanguage={language} />
+    );
+    const { rerender } = render(panel());
+    fireEvent.click(screen.getByText('Translator'));
+    const target = screen.getByLabelText('Target language');
+    expect(target.value).toBe('en');
+    rerender(panel('hi'));
+    expect(target.value).toBe('hi');
+    rerender(panel('unsupported'));
+    expect(target.value).toBe('en');
+    fireEvent.change(target, { target: { value: 'fr' } });
+    rerender(panel('ja'));
+    expect(target.value).toBe('fr');
 });
