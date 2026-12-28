@@ -304,3 +304,30 @@ it.each(['Send', 'Enter', 'Regenerate', 'Local', 'Stop then local'])(
         expect(screen.getByRole('button', { name: 'Stop Dictation' })).toBeTruthy();
     }
 );
+
+it('keeps the unused recognizer across typed local messages', () => {
+    const sessions = [];
+    vi.stubGlobal(
+        'SpeechRecognition',
+        class {
+            constructor() {
+                sessions.push(this);
+            }
+            abort = vi.fn();
+        }
+    );
+    localStorage.setItem(
+        'conversations',
+        JSON.stringify([
+            { id: 1, title: 'Notes', messages: [{ role: 'user', content: 'Question' }] },
+        ])
+    );
+    openApp();
+    change('Model', LOCAL_MODEL);
+    const session = sessions.at(-1);
+    change('Message', 'draft');
+    click('Send message');
+    expect(screen.getByLabelText('Message').value).toBe('');
+    expect(session.abort).not.toHaveBeenCalled();
+    expect(sessions.at(-1)).toBe(session);
+});

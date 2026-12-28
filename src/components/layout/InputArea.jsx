@@ -57,6 +57,7 @@ const InputArea = ({
     const [uploadedFiles, setUploadedFiles] = useState([]);
     const [isFocused, setIsFocused] = useState(false);
     const recognitionRef = useRef(null);
+    const recognitionStarted = useRef(false);
     const [localTurn, setLocalTurn] = useState(0);
     const ownRef = useRef(null);
     const textareaRef = composer || ownRef;
@@ -107,6 +108,7 @@ const InputArea = ({
                 if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
             };
             return () => {
+                recognitionStarted.current = false;
                 recognitionRef.current = null;
                 setIsListening(false);
                 clearTimeout(silenceTimerRef.current);
@@ -135,6 +137,7 @@ const InputArea = ({
         } else {
             if (recognitionRef.current) {
                 recognitionRef.current.start();
+                recognitionStarted.current = true;
                 setIsListening(true);
             } else {
                 alert('Speech recognition is not supported in this browser.');
@@ -161,7 +164,7 @@ const InputArea = ({
         if (input.trim()) {
             // Local tools finish synchronously, without a loading transition.
             // A stopped recognizer can still deliver its final transcript.
-            if (localMode) setLocalTurn(turn => turn + 1);
+            if (localMode && recognitionStarted.current) setLocalTurn(turn => turn + 1);
             sendMessage(input);
             return;
         }
