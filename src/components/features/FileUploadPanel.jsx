@@ -63,6 +63,16 @@ const FileUploadPanel = ({
                 continue;
             }
 
+            if (/\.docx?$/i.test(file.name)) {
+                nextResults.push({
+                    fileName: file.name,
+                    fileType: file.type,
+                    error: 'Word analysis is unavailable. Export the document as PDF or plain text.',
+                    success: false,
+                });
+                continue;
+            }
+
             try {
                 const formData = new FormData();
                 formData.append('file', file);
@@ -194,7 +204,7 @@ const FileUploadPanel = ({
                         </p>
                         <p className="text-sm text-muted-foreground">
                             Supports: Images (JPG, PNG, WebP), Videos (MP4, MOV), Documents (PDF,
-                            DOCX), and more
+                            TXT), and more
                         </p>
                         <input
                             id="file-upload-panel"
@@ -205,7 +215,7 @@ const FileUploadPanel = ({
                             multiple
                             onChange={handleFileSelect}
                             className="hidden"
-                            accept="image/*,video/*,.pdf,.doc,.docx,.txt"
+                            accept="image/*,video/*,.pdf,.txt"
                         />
                     </div>
 
@@ -284,6 +294,18 @@ const FileUploadPanel = ({
                                             <p className="font-medium mb-2">{result.fileName}</p>
                                             {result.success ? (
                                                 <div className="text-sm text-muted-foreground">
+                                                    {result.result.coverage?.included <
+                                                        result.result.coverage?.total && (
+                                                        <p
+                                                            role="status"
+                                                            className="mb-2 font-medium"
+                                                        >
+                                                            This analysis covers only the first{' '}
+                                                            {result.result.coverage.included} of{' '}
+                                                            {result.result.coverage.total}{' '}
+                                                            characters.
+                                                        </p>
+                                                    )}
                                                     {result.result.description ||
                                                         result.result.text ||
                                                         'Processed successfully'}

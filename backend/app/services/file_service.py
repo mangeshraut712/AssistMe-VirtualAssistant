@@ -99,6 +99,10 @@ def public_file_record(record: dict | None) -> dict:
     return {key: record[key] for key in ("id", "filename", "content_type", "size", "extracted_text") if key in record}
 
 
+class ExtractionFailure(str):
+    """A diagnostic for upload previews, never document content for analysis."""
+
+
 class FileService:
     async def save_file(self, file: UploadFile) -> dict:
         """Save an uploaded file and return its metadata."""
@@ -151,7 +155,7 @@ class FileService:
             "application/xml",
         }:
             return await self._read_text(path)
-        return "Text extraction not supported for this file type."
+        return ExtractionFailure("Text extraction not supported for this file type.")
 
     def _extract_pdf(self, path: Path) -> str:
         try:
@@ -162,9 +166,9 @@ class FileService:
                 text += page.extract_text() + "\n"
             return text
         except ImportError:
-            return "pypdf not installed. Cannot extract PDF text."
+            return ExtractionFailure("pypdf not installed. Cannot extract PDF text.")
         except Exception:
-            return "Error extracting PDF."
+            return ExtractionFailure("Error extracting PDF.")
 
     async def _read_text(self, path: Path) -> str:
         async with aiofiles.open(path, 'r', encoding='utf-8', errors='ignore') as f:
