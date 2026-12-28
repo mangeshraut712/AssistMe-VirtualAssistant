@@ -88,3 +88,27 @@ describe('blocked localStorage access', () => {
         }
     });
 });
+
+it('reserves later explicit IDs and keeps repaired IDs stable across reads', () => {
+    const storage = memoryStorage({
+        conversations: JSON.stringify([{ title: 'Missing' }, { id: 1 }, { id: 1 }, { id: 3 }]),
+        currentChatId: '1',
+    });
+    const state = createInitialChatState(storage);
+    const ids = state.conversations.map(chat => chat.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids[1]).toBe(1);
+    expect(ids[3]).toBe(3);
+    expect(state.currentChatId).toBe(ids[1]);
+    expect(loadStoredConversations(storage)).toEqual(state.conversations);
+});
+
+it('keeps the previous positional ID when it is available and selected', () => {
+    const storage = memoryStorage({
+        conversations: JSON.stringify([{ id: 90 }, null, { title: 'Selected' }]),
+        currentChatId: '3',
+    });
+    const state = createInitialChatState(storage);
+    expect(state.currentChatId).toBe(3);
+    expect(state.conversations[1].id).toBe(3);
+});

@@ -127,3 +127,20 @@ it.each(['Notes', '  Notes  '])('keeps a newer remote name when confirming %j un
     click('Save chat name');
     expect(read()).toEqual([renamed]);
 });
+
+it.each([undefined, 2])('isolates a restored chat with a missing or repeated ID (%s)', id => {
+    const original = { ...other, messages: [{ role: 'user', content: 'Keep this' }] };
+    start([original, { ...notes, id }]);
+    click('Open Notes');
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: LOCAL_MODEL } });
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Count words: new' } });
+    click('Send message');
+    const [untouched, edited] = read();
+    expect(untouched).toEqual(original);
+    expect(edited.id).not.toBe(untouched.id);
+    expect(edited.messages[0].content).toBe('Count words: new');
+    expect(localStorage.getItem('currentChatId')).toBe(String(edited.id));
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete chat' })[1]);
+    expect(read()).toEqual([original]);
+});
