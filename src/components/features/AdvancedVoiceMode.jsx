@@ -1083,11 +1083,10 @@ export default function AdvancedVoiceMode({ isOpen, onClose, backendUrl = '' }) 
     // HELPERS
     // ─────────────────────────────────────────────────────────────────────────
 
-    const orbLabel = {
-        listening: 'Stop listening',
-        speaking: 'Stop speaking',
-        processing: 'Processing question',
-    }[status] || 'Start listening';
+    let orbLabel = 'Start listening';
+    if (status === 'listening') orbLabel = 'Stop listening';
+    else if (status === 'speaking') orbLabel = 'Stop speaking';
+    else if (status === 'processing') orbLabel = 'Processing question';
 
     const handleOrbClick = () => {
         if (status === 'idle' || status === 'error') {
