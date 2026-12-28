@@ -32,7 +32,7 @@ import {
     Crown,
     Trash2,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, compositionHandlers, isCompositionKey } from '@/lib/utils';
 
 const DOWNLOAD_ERROR = 'Could not download this image. Try again later.';
 const COPY_LINK_ERROR = 'Could not copy the image link. Open the image to copy its URL.';
@@ -711,7 +711,12 @@ const ImageGenerationPanel = ({
                                 type="text"
                                 value={prompt}
                                 onChange={e => setPrompt(e.target.value)}
-                                onKeyDown={e => e.key === 'Enter' && handleGenerate()}
+                                {...compositionHandlers}
+                                onKeyDown={e => {
+                                    if (!isCompositionKey(e) && e.key === 'Enter') {
+                                        handleGenerate();
+                                    }
+                                }}
                                 placeholder="Describe your imagination..."
                                 className="flex-1 bg-transparent border-none placeholder:text-muted-foreground/60 focus:outline-hidden h-12 text-base"
                                 disabled={isGenerating}

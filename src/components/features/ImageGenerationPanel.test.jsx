@@ -31,6 +31,24 @@ describe('ImageGenerationPanel prompt box', () => {
         vi.unstubAllGlobals();
     });
 
+    it('submits only after composition is complete', async () => {
+        const request = vi.fn(async () => ({ json: async () => ({ success: false }) }));
+        mockFetch(request);
+        render(<ImageGenerationPanel isOpen onClose={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Describe your imagination...');
+        fireEvent.change(input, { target: { value: 'とうきょう' } });
+
+        expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true);
+        fireEvent.compositionEnd(input);
+        const confirm = { key: 'Enter', isComposing: false, keyCode: 229 };
+        expect(fireEvent.keyDown(input, confirm)).toBe(true);
+        expect(request).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { value: '東京' } });
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    });
+
     it('keeps the prompt when generation fails so it can be retried', async () => {
         mockFetch(async () => ({ json: async () => ({ success: false, error: 'Rate limited' }) }));
         render(<ImageGenerationPanel isOpen onClose={vi.fn()} />);

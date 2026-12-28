@@ -104,6 +104,70 @@ describe('Sidebar chat rename focus', () => {
         expect(screen.getByRole('button', { name: 'Open Pantry' })).toBeTruthy();
     });
 
+    it.each(['Enter', 'Escape'])('keeps renaming during IME %s', key => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: 'とうきょう' } });
+
+        fireEvent.compositionStart(input);
+        expect(fireEvent.keyDown(input, { key, isComposing: true })).toBe(true);
+        fireEvent.keyDown(input, { key, isComposing: false, keyCode: 229 });
+        expect(onRenameChat).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(input);
+        expect(input.value).toBe('とうきょう');
+    });
+
+    it('ignores a Safari confirmation with an inconsistent timestamp', () => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: '東京' } });
+        fireEvent.compositionEnd(input);
+        const event = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true });
+        Object.defineProperty(event, 'timeStamp', { value: 9999999999999 });
+        fireEvent(input, event);
+        expect(onRenameChat).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(input);
+    });
+
+    it.each(['fresh field', 'after key release', 'after blur', 'after candidate tap'])('accepts Android Enter with code 229 (%s)', async phase => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: '東京' } });
+        if (phase !== 'fresh field') fireEvent.compositionEnd(input);
+        if (phase === 'after candidate tap') await new Promise(resolve => setTimeout(resolve, 0));
+        if (phase === 'after key release') fireEvent.keyUp(input, { key: 'Enter' });
+        if (phase === 'after blur') {
+            fireEvent.blur(input);
+            fireEvent.focus(input);
+        }
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+        expect(onRenameChat).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores held Enter across both Rename focus transitions', () => {
+        const onRenameChat = vi.fn();
+        renderSidebar({ onRenameChat });
+        const rename = () => screen.getByRole('button', { name: 'Rename chat' });
+        const repeat = { key: 'Enter', repeat: true };
+        fireEvent.click(rename());
+        const input = document.getElementById('chat-rename-1');
+        fireEvent.change(input, { target: { value: 'Changed' } });
+        expect(fireEvent.keyDown(input, repeat)).toBe(false);
+        expect(onRenameChat).not.toHaveBeenCalled();
+        fireEvent.keyUp(input, { key: 'Enter' });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onRenameChat).toHaveBeenCalledTimes(1);
+        expect(fireEvent.keyDown(rename(), repeat)).toBe(false);
+        fireEvent.keyUp(rename(), { key: 'Enter' });
+        expect(fireEvent.keyDown(rename(), { key: 'Enter' })).toBe(true);
+    });
+
     it.each([
         ['Escape', false],
         ['Enter', true],
@@ -119,7 +183,8 @@ describe('Sidebar chat rename focus', () => {
         const input = document.getElementById('chat-rename-1');
         expect(document.activeElement).toBe(input);
         fireEvent.change(input, { target: { value: 'Updated' } });
-        fireEvent.keyDown(input, { key });
+        const allowDefault = fireEvent.keyDown(input, { key });
+        if (shouldSave) expect(allowDefault).toBe(false);
 
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename chat' }));
         if (shouldSave) expect(onRenameChat).toHaveBeenCalledWith(1, 'Updated');
