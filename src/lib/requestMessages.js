@@ -1,7 +1,11 @@
 // TextChatRequest limits each request to 100 messages. Keep saved history intact.
 export function requestMessages(history) {
     const eligible = history.filter(
-        msg => !msg.metadata?.local && !msg.metadata?.failed && msg.content.trim()
+        msg =>
+            typeof msg?.content === 'string' &&
+            !msg.metadata?.local &&
+            !msg.metadata?.failed &&
+            msg.content.trim()
     );
     let start = Math.max(0, eligible.length - 100);
     // If the limit cut a turn in half, skip the orphaned reply.

@@ -13,3 +13,16 @@ it('counts eligible messages before applying the limit and keeps all 100 at the 
         ])
     ).toEqual(messages);
 });
+
+it('skips missing or non-text entries without losing the following turn', () => {
+    const turn = { role: 'user', content: 'Continue' };
+    expect(
+        requestMessages([
+            null,
+            { role: 'assistant' },
+            { role: 'assistant', content: 42 },
+            { role: 'assistant', content: ['fragment'] },
+            turn,
+        ])
+    ).toEqual([turn]);
+});
