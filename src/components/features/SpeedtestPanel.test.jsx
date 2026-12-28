@@ -101,6 +101,20 @@ describe('SpeedtestPanel', () => {
         expect(localStorage.getItem('speedtest_v8')).toBe(JSON.stringify(history));
     });
 
+    it('skips damaged entries without hiding valid older runs or rewriting storage', () => {
+        const runs = [1, 2, 3, 4].map(id => ({
+            id, date: '2026-01-15', down: 900 + id, up: 20, ping: 10, grade: 'A',
+        }));
+        runs.splice(3, 0, null, { ...runs[0], id: 5, down: {} });
+        const raw = JSON.stringify(runs);
+        localStorage.setItem('speedtest_v8', raw);
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: /view all/i }));
+        expect(screen.getAllByRole('row')).toHaveLength(5);
+        expect(screen.getByText('904')).toBeTruthy();
+        expect(localStorage.getItem('speedtest_v8')).toBe(raw);
+    });
+
     it('reloads history when the panel is opened again', () => {
         const view = render(<SpeedtestPanel isOpen={false} onClose={vi.fn()} />);
         localStorage.setItem(
@@ -215,6 +229,30 @@ describe('SpeedtestPanel test run', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it('keeps saved runs visible when the new result exceeds storage quota', async () => {
+        installRun();
+        const raw = JSON.stringify([{ id: 1, date: '2026-01-15', down: 901, up: 20, ping: 10, grade: 'A' }]);
+        localStorage.setItem('speedtest_v8', raw);
+        render(<SpeedtestPanel isOpen onClose={vi.fn()} />);
+        const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('Storage full', 'QuotaExceededError');
+        });
+        try {
+            fireEvent.click(screen.getByText('START'));
+            await flush();
+            expect(write).toHaveBeenCalledWith('speedtest_v8', expect.any(String));
+            expect(screen.getByText('901')).toBeTruthy();
+            expect(screen.getByText(/could not be saved/i)).toBeTruthy();
+            expect(localStorage.getItem('speedtest_v8')).toBe(raw);
+        } finally {
+            write.mockRestore();
+        }
+        fireEvent.click(screen.getByText('RETEST'));
+        expect(screen.queryByText(/could not be saved/i)).toBeNull();
+        await flush();
+        expect(JSON.parse(localStorage.getItem('speedtest_v8'))).toHaveLength(2);
     });
 
     it('saves the speeds, ping and jitter measured during the run', async () => {
