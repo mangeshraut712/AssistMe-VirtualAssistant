@@ -30,8 +30,7 @@ export function tocHeadingId(title) {
  * Model output is untrusted, so text is escaped before tags are added and
  * the result is passed through DOMPurify.
  */
-export function renderGrokipediaMarkdown(content) {
-    if (!content) return '';
+function formatArticle(content, asFragment) {
 
     let html = escapeHtml(content);
 
@@ -79,16 +78,23 @@ export function renderGrokipediaMarkdown(content) {
         })
         .join('\n');
 
-    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+    return DOMPurify.sanitize(html, {
+        USE_PROFILES: { html: true },
+        RETURN_DOM_FRAGMENT: asFragment,
+    });
+}
+
+export function renderGrokipediaMarkdown(content) {
+    return content ? formatArticle(content, false) : '';
 }
 
 // Use the same filtered headings and unique anchors as the displayed article.
 export function articleContents(markdown) {
-    const template = document.createElement('template');
-    template.innerHTML = renderGrokipediaMarkdown(markdown);
+    if (!markdown) return [];
+    const fragment = formatArticle(markdown, true);
     const items = [];
     let parent;
-    for (const heading of template.content.querySelectorAll('h2, h3')) {
+    for (const heading of fragment.querySelectorAll('h2, h3')) {
         const title = heading.textContent.trim();
         const id = heading.id;
         if (heading.tagName === 'H2') {
