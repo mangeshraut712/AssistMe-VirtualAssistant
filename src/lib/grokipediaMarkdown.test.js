@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderGrokipediaMarkdown, tocHeadingId } from './grokipediaMarkdown';
+import { renderGrokipediaMarkdown, tocHeadingId, articleContents } from './grokipediaMarkdown';
 import { isSafeHttpUrl, joinApiUrl } from './urls';
 
 function render(html) {
@@ -106,4 +106,16 @@ describe('tocHeadingId', () => {
             expect(host.querySelector('h2')?.id).toBe(tocHeadingId(title));
         }
     );
+});
+
+it('keeps distinct multilingual and repeated destinations across heading levels', () => {
+    const markdown = '## इतिहास\n## भूगोल\n## Natural Resources\n### Water\n## Water\n## Water-2\n## Sources\nref';
+    const host = render(renderGrokipediaMarkdown(markdown));
+    const items = articleContents(markdown);
+    expect(items[2].title).toBe('Natural Resources');
+    expect(items[2].subItems[0].title).toBe('Water');
+    const ids = [...host.querySelectorAll('h2, h3')].map(node => node.id);
+    expect(items.flatMap(item => [item.id, ...item.subItems.map(child => child.id)])).toEqual(ids);
+    expect(ids).toHaveLength(6);
+    expect(new Set(ids).size).toBe(6);
 });

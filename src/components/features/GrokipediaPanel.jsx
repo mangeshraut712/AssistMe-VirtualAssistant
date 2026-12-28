@@ -39,7 +39,7 @@ import {
     ArrowUp,
 } from 'lucide-react';
 import { createApiClient } from '@/lib/apiClient';
-import { renderGrokipediaMarkdown, tocHeadingId } from '@/lib/grokipediaMarkdown';
+import { renderGrokipediaMarkdown, articleContents } from '@/lib/grokipediaMarkdown';
 import { createSseReader } from '@/lib/sse';
 import { isSafeHttpUrl, joinApiUrl } from '@/lib/urls';
 import { cn, copyToClipboard, compositionHandlers, isCompositionKey } from '@/lib/utils';
@@ -352,47 +352,6 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    const parseToc = markdown => {
-        const lines = markdown.split('\n');
-        const tocItems = [];
-        let currentH2 = null;
-
-        // Sections to exclude from ToC (we render our own)
-        const excludedSections = [
-            'see also',
-            'references',
-            'sources',
-            'citations',
-            'related topics',
-            'further reading',
-        ];
-
-        lines.forEach(line => {
-            const h2Match = line.match(/^##\s+(.+)$/);
-            const h3Match = line.match(/^###\s+(.+)$/);
-
-            if (h2Match) {
-                const title = h2Match[1].replace(/\*\*/g, '').trim();
-                const titleLower = title.toLowerCase();
-
-                // Skip excluded sections
-                if (excludedSections.some(ex => titleLower.includes(ex))) {
-                    currentH2 = null; // Don't add subsections to excluded sections
-                    return;
-                }
-
-                const id = tocHeadingId(title);
-                currentH2 = { id, title, level: 2, subItems: [] };
-                tocItems.push(currentH2);
-            } else if (h3Match && currentH2) {
-                const title = h3Match[1].replace(/\*\*/g, '').trim();
-                const id = tocHeadingId(title);
-                currentH2.subItems.push({ id, title, level: 3 });
-            }
-        });
-        return tocItems;
-    };
-
     const toggleSection = sectionId => {
         setExpandedSections(prev =>
             prev.includes(sectionId) ? prev.filter(id => id !== sectionId) : [...prev, sectionId]
@@ -623,7 +582,7 @@ const GrokipediaPanel = ({ isOpen, onClose, backendUrl = '' }) => {
             if (!stillCurrent()) return;
             if (!finalContent.trim()) throw new Error('Empty article');
             setArticle(prev => ({ ...prev, content: finalContent, complete: true }));
-            setToc(parseToc(finalContent));
+            setToc(articleContents(finalContent));
             setRelatedTopics(parseRelatedTopics(finalContent));
             extractQuickFacts(term, finalContent);
         } catch (error) {

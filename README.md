@@ -50,6 +50,7 @@ The latest update introduces a massively reorganized codebase, enterprise-grade 
 ## 🔥 Key Features
 
 ### 🧠 **Grokipedia (Deep Research)**
+The contents list links to each article heading, including repeated titles and headings in different languages.
 A revolutionary "Search & Synthesis" engine that generates comprehensive, wiki-style articles on any topic.
 - **Deep Web Search:** Aggregates data from multiple sources.
 - **AI Synthesis:** Generates deep-dive articles with citations.
