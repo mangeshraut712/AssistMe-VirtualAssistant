@@ -12,7 +12,7 @@ function escapeHtml(value) {
 function headingId(text) {
     const id = text
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
         .replace(/^-|-$/g, '');
     return id || 'section';
 }
@@ -30,8 +30,7 @@ export function tocHeadingId(title) {
  * Model output is untrusted, so text is escaped before tags are added and
  * the result is passed through DOMPurify.
  */
-export function renderGrokipediaMarkdown(content) {
-    if (!content) return '';
+function formatArticle(content, asFragment) {
 
     let html = escapeHtml(content);
 
@@ -41,14 +40,17 @@ export function renderGrokipediaMarkdown(content) {
         ''
     );
 
-    html = html.replace(/^## (.+)$/gm, (_match, title) => {
-        const id = headingId(title);
-        return `<h2 id="${id}" class="grok-h2">${title}</h2>`;
-    });
-
-    html = html.replace(/^### (.+)$/gm, (_match, title) => {
-        const id = headingId(title);
-        return `<h3 id="${id}" class="grok-h3">${title}</h3>`;
+    const used = new Set();
+    const nextSuffix = new Map();
+    html = html.replace(/^(#{2,3}) (.+)$/gm, (_match, marks, title) => {
+        const base = headingId(title);
+        let id = base;
+        let suffix = nextSuffix.get(base) || 2;
+        while (used.has(id)) id = base + '-' + suffix++;
+        nextSuffix.set(base, suffix);
+        used.add(id);
+        const tag = 'h' + marks.length;
+        return `<${tag} id="${id}" class="grok-${tag}">${title}</${tag}>`;
     });
 
     html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="grok-bold">$1</strong>');
@@ -76,5 +78,33 @@ export function renderGrokipediaMarkdown(content) {
         })
         .join('\n');
 
-    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+    return DOMPurify.sanitize(html, {
+        USE_PROFILES: { html: true },
+        RETURN_DOM_FRAGMENT: asFragment,
+    });
+}
+
+export function renderGrokipediaMarkdown(content) {
+    return content ? formatArticle(content, false) : '';
+}
+
+// Use the same filtered headings and unique anchors as the displayed article.
+export function articleContents(markdown) {
+    if (!markdown) return [];
+    const fragment = formatArticle(markdown, true);
+    const items = [];
+    let parent;
+    for (const heading of fragment.querySelectorAll('h2, h3')) {
+        const title = heading.textContent.trim();
+        const id = heading.id;
+        if (heading.tagName === 'H2') {
+            parent = null;
+            if (/^(related topics|further reading)$/i.test(title)) continue;
+            parent = { id, title, level: 2, subItems: [] };
+            items.push(parent);
+        } else if (parent) {
+            parent.subItems.push({ id, title, level: 3 });
+        }
+    }
+    return items;
 }
