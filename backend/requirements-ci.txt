@@ -2,7 +2,7 @@
 # This is a stripped-down version for CI/CD pipelines
 
 # Core Framework (minimum for syntax check and import validation)
-fastapi>=0.165.0,<0.166.0
+fastapi>=0.170.1,<0.171.0
 uvicorn>=0.54.0,<0.55.0
 pydantic>=2.14.4,<3.0.0
 pydantic-settings>=2.16.4,<3.0.0
